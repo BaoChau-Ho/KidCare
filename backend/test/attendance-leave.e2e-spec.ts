@@ -25,6 +25,7 @@ describe("Stage 3 — điểm danh và đơn nghỉ (UC-06, UC-07, UC-08)", () =
 	});
 	afterAll(async () => { await app.close(); });
 	beforeEach(async () => {
+		await events.waitForIdle();
 		await resetDatabase(dataSource);
 		w = await seedWorld(dataSource);
 	});
