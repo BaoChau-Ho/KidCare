@@ -82,7 +82,7 @@ export class DomainEventPublisher {
 	/** Chờ các listener hiện tại; dùng trong teardown để test không reset DB giữa lúc listener ghi dữ liệu. */
 	async waitForIdle(): Promise<void> {
 		while (this.pending.size > 0) {
-			await Promise.all([...this.pending]);
+			await Promise.all(this.pending);
 		}
 	}
 
