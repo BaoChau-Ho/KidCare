@@ -57,6 +57,7 @@ type Handler<K extends keyof DomainEvents> = (payload: DomainEvents[K]) => void 
 export class DomainEventPublisher {
 	private readonly logger = new Logger(DomainEventPublisher.name);
 	private readonly handlers = new Map<keyof DomainEvents, Array<Handler<keyof DomainEvents>>>();
+	private readonly pending = new Set<Promise<void>>();
 
 	subscribe<K extends keyof DomainEvents>(name: K, handler: Handler<K>): () => void {
 		const list = this.handlers.get(name) ?? [];
@@ -68,10 +69,20 @@ export class DomainEventPublisher {
 	publish<K extends keyof DomainEvents>(name: K, payload: DomainEvents[K]): void {
 		for (const handler of this.handlers.get(name) ?? []) {
 			try {
-				void Promise.resolve(handler(payload)).catch((error: unknown) => this.logFailure(name, error));
+				const task = Promise.resolve(handler(payload))
+					.catch((error: unknown) => this.logFailure(name, error));
+				this.pending.add(task);
+				void task.then(() => this.pending.delete(task));
 			} catch (error) {
 				this.logFailure(name, error);
 			}
+		}
+	}
+
+	/** Chờ các listener hiện tại; dùng trong teardown để test không reset DB giữa lúc listener ghi dữ liệu. */
+	async waitForIdle(): Promise<void> {
+		while (this.pending.size > 0) {
+			await Promise.all([...this.pending]);
 		}
 	}
 

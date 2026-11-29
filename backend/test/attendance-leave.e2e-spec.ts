@@ -28,7 +28,10 @@ describe("Stage 3 — điểm danh và đơn nghỉ (UC-06, UC-07, UC-08)", () =
 		await resetDatabase(dataSource);
 		w = await seedWorld(dataSource);
 	});
-	afterEach(() => jest.restoreAllMocks());
+	afterEach(async () => {
+		await events.waitForIdle();
+		jest.restoreAllMocks();
+	});
 
 	/* ===================================================== UC-06 điểm danh */
 	describe("bảng điểm danh của lớp", () => {
