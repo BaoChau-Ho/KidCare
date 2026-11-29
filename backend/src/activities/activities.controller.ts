@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import type { AuthenticatedRequest } from "../auth/jwt-auth.guard";
@@ -16,7 +16,9 @@ export class ActivitiesController {
 
 	@Get("activities") list(@Query() query: ListActivitiesQueryDto, @Req() req: AuthenticatedRequest) { return this.activities.list(query, req.user); }
 	@Post("activities") create(@Body() dto: CreateActivityDto, @Req() req: AuthenticatedRequest) { return this.activities.create(dto, req.user, req.ip ?? null); }
-	@Post("activities/:activityId/participants") addParticipants(
+	@Post("activities/:activityId/participants")
+	@HttpCode(HttpStatus.OK)
+	addParticipants(
 		@Param("activityId", ParseUUIDPipe) id: string, @Body() dto: UpdateActivityParticipantsDto, @Req() req: AuthenticatedRequest,
 	) { return this.activities.addParticipants(id, dto.participants, req.user, req.ip ?? null); }
 	@Post("activities/:activityId/images")
