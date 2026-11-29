@@ -12,7 +12,7 @@ Cập nhật lần cuối: **09/11/2026**, trên `main` tại commit `bdf5064` (
 | 3 | Điểm danh, nghỉ học (UC-06, UC-07, UC-08) | 214 | 0 | 0 | ✅ Unit xong |
 | 4 | Hồ sơ sức khỏe (UC-09) | 0 | 0 | 0 | ⏸ Chưa có code; e2e viết trước, tự bỏ qua |
 | 5 | Hoạt động, đón trẻ (UC-10, UC-11, UC-12) | 0 | 0 | 0 | ⏸ Chưa có code; e2e viết trước, tự bỏ qua |
-| 6 | Thông báo, báo cáo (UC-13, UC-14, UC-15) | 42 | 0 | 0 | 🟡 Unit cho phần inbox đã có code; broadcast, báo cáo mới có e2e viết trước |
+| 6 | Thông báo, báo cáo (UC-13, UC-14, UC-15) | 77 | 0 | 0 | 🟡 Unit đủ cho phần đã có code (inbox, thông báo tự động, bus sự kiện); broadcast, báo cáo chưa có code nên chỉ có e2e viết trước |
 | | **Tổng unit** | **423** | **4** | **0** | |
 
 | E2E (API thật + PostgreSQL thật) | File | Đạt | Trong đó lỗi đã biết |
@@ -27,7 +27,7 @@ Cập nhật lần cuối: **09/11/2026**, trên `main` tại commit `bdf5064` (
 | 3 · Response khớp `openapi.yaml` | `openapi-contract.e2e-spec.ts` | 3 | 0 |
 | 4 · Hồ sơ sức khỏe | `e2e/stage-4-health.e2e-spec.ts` | 0 (102 bỏ qua) | 0 |
 | 5 · Hoạt động, đón trẻ | `e2e/stage-5-activity-pickup.e2e-spec.ts` | 0 (93 bỏ qua) | 0 |
-| 6 · Thông báo, báo cáo | `e2e/stage-6-notification-reporting.e2e-spec.ts` | chưa chạy (22 inbox chạy ngay; 64 tự bỏ qua) | 0 |
+| 6 · Thông báo, báo cáo | `e2e/stage-6-notification-reporting.e2e-spec.ts` | chưa chạy (29 inbox và thông báo tự động chạy ngay; 64 tự bỏ qua) | 0 |
 | **Tổng e2e** | | **200** | **6** |
 
 Unit test stage 3 gồm 196 test trong `test/unit/stage-3/` và 18 test nằm cạnh code (`src/attendance/attendance-policy.spec.ts`: 14, `src/common/school-time.spec.ts`: 4). E2E stage 3 nằm ở gốc `test/`, do người viết code stage 3 viết kèm PR #19.
@@ -62,7 +62,7 @@ backend/test/
     ├── stage-1/            giai đoạn 1 — đăng nhập, đăng ký
     ├── stage-2/            giai đoạn 2 — tài khoản, lớp, hồ sơ trẻ
     ├── stage-3/            giai đoạn 3 — điểm danh, đơn nghỉ
-    └── stage-6/            giai đoạn 6 — thông báo (inbox, sự kiện sức khỏe)
+    └── stage-6/            giai đoạn 6 — thông báo (inbox, thông báo tự động, bus sự kiện)
 ```
 
 - Unit test: `test/unit/stage-<số>/<tên>.spec.ts`. Kiểm tra một class, mọi phụ thuộc (repository, `DataSource`, `JwtService`, `argon2`) đều được giả lập. Không cần database.
@@ -248,18 +248,20 @@ Quy ước đã chốt trong OpenAPI (09/11/2026, lấy theo mock của frontend
 
 ### Giai đoạn 6 — `unit/stage-6/` và `e2e/stage-6-notification-reporting.e2e-spec.ts`
 
-Backend đã có inbox thông báo (UC-14) và thông báo khi hồ sơ sức khỏe thay đổi. Broadcast (UC-13) và báo cáo (UC-15) chưa có code.
+Backend đã có inbox thông báo (UC-14) và thông báo tự động khi hồ sơ sức khỏe, điểm danh, đơn nghỉ thay đổi. Broadcast (UC-13) và báo cáo (UC-15) chưa có code. Hoạt động và đón trẻ (Stage 5) chưa phát sự kiện nên chưa có thông báo tự động.
 
 | File unit | Kiểm tra | Mã test | Số test |
 |---|---|---|---|
-| `notifications.service.spec.ts` | `NotificationsService`: lọc theo người nhận trong JWT, phân trang, số chưa đọc, đánh dấu đọc (IDOR → 404, lặp lại không đổi thời điểm đọc), đọc tất cả, tạo thông báo sức khỏe | UT-NOTI-01 → 15 | 23 |
-| `notifications-query-and-listener.spec.ts` | `ListNotificationsQueryDto` (mặc định, biên `page`/`limit`); `HealthNotificationListener` (khử trùng phụ huynh, hủy đăng ký, lỗi không lan ra, log không chứa id trẻ) | UT-NOTI-Q01 → Q05, L01 → L05 | 19 |
+| `notifications.service.spec.ts` | `NotificationsService`: lọc theo người nhận trong JWT, phân trang, số chưa đọc, đánh dấu đọc (IDOR → 404, lặp lại không đổi thời điểm đọc), đọc tất cả, tạo thông báo sức khỏe, `createForUsers` (khử trùng, người gửi, transaction) | UT-NOTI-01 → 20 | 25 |
+| `notifications-query-and-listener.spec.ts` | `ListNotificationsQueryDto` (mặc định, biên `page`/`limit`); `HealthNotificationListener` (khử trùng phụ huynh, hủy đăng ký, lỗi không lan ra, log không chứa id trẻ) | UT-NOTI-Q01 → Q05, L01 → L05 | 22 |
+| `domain-notification.listener.spec.ts` | `DomainNotificationListener`: đơn nghỉ mới → giáo viên lớp; duyệt / từ chối → phụ huynh tạo đơn (lý do, thiếu lý do); điểm danh → phụ huynh (khử trùng, tiêu đề theo thao tác); hủy đăng ký; lỗi chỉ ghi log | UT-DNOTI-01 → 18 | 21 |
+| `domain-event.publisher.spec.ts` | `DomainEventPublisher`: gọi đúng listener, hủy đăng ký, lỗi đồng bộ / bất đồng bộ không lan ra, log không chứa payload, `waitForIdle` chờ cả sự kiện phát thêm | UT-EVT-01 → 09 | 9 |
 
 E2E chia ba nhóm, mỗi nhóm bật riêng theo controller có trong `src/` (đặt `STAGE6_E2E=1` để chạy cả ba trước):
 
 | Nhóm | Bật khi | Mã test | Số test |
 |---|---|---|---|
-| Inbox: danh sách, số chưa đọc, đánh dấu đọc, 401, thông báo sức khỏe | controller `notifications` (đã có) | E2E-N6-01 → 14 | 22 |
+| Inbox: danh sách, số chưa đọc, đánh dấu đọc, 401; thông báo tự động từ sức khỏe, điểm danh, đơn nghỉ | controller `notifications` (đã có) | E2E-N6-01 → 21 | 29 |
 | Broadcast: cả lớp, nhóm trẻ, dữ liệu sai, quyền | controller có route `broadcast` | E2E-B6-01 → 13 | 31 |
 | Báo cáo điểm danh, theo lớp, sức khỏe; bộ lọc ngày/lớp; quyền | controller `reports` | E2E-R6-01 → 15 | 33 |
 
@@ -267,9 +269,12 @@ Quy ước test đang dùng, cần nhóm xác nhận vì `openapi.yaml` chưa n�
 
 - **Broadcast:** chỉ TEACHER của lớp; gửi cho phụ huynh của trẻ ACTIVE, mỗi người một thông báo; tiêu đề, nội dung được cắt khoảng trắng; vừa có `classId` vừa có `childIds` → 400 (`oneOf`); trẻ ngoài lớp trong `childIds` → 403; lớp không có phụ huynh → 201 với 0 hoặc 409 (test chấp nhận cả hai).
 - **Báo cáo:** chỉ MANAGER; tỷ lệ chuyên cần = bản ghi không phải ABSENT / tổng bản ghi trong khoảng; LATE và EARLY_LEAVE tính là có đi học; sĩ số chỉ tính trẻ ACTIVE; không có dữ liệu → `attendanceRate: 0`; báo cáo sức khỏe không chứa tên trẻ, tên dị ứng, bệnh nền.
+- **Frontend lệch `openapi.yaml`:** trang gửi thông báo gửi cả `classId` lẫn `childIds` (OpenAPI `oneOf` → 400, E2E-B6-09); trang báo cáo đọc `summary`, `byDay`, `byClass`, `items` theo mock, còn OpenAPI trả object phẳng / mảng. Cần chốt một bên trước khi nối backend thật.
 - **Chưa có trong `openapi.yaml`:** 404 cho `classId` không tồn tại ở `/reports/attendance`, `/reports/health` (E2E-R6-13 đang kỳ vọng 404); 409 khi broadcast không có người nhận.
 
 E2E giai đoạn 6 chưa chạy trên PostgreSQL thật (máy viết test không có database). Đã kiểm tra kiểu bằng `tsc`.
+
+Test frontend giai đoạn 6 nằm ở `frontend/src/services/stage6.test.js` (48 test): quy tắc của mock server cho UC-13, 14, 15 và việc service gọi đúng API backend thật. Trên Windows, chạy Vitest từ đường dẫn ổ đĩa viết hoa (`D:\...`); mở terminal ở `d:\...` thì Vitest báo "failed to find the runner" cho mọi file.
 
 ### E2E — `e2e/`
 
@@ -334,3 +339,4 @@ Mỗi khi thêm hoặc chuyển test từ `todo` sang chạy thật:
 | 09/11/2026 | Chốt hợp đồng UC-10, UC-11, UC-12 trong `openapi.yaml` (quyền, giới hạn ảnh, che số giấy tờ, chuyển trạng thái đón trẻ). Thêm 93 e2e giai đoạn 5 viết trước code. Tách phần bật test và kiểm tra schema ra `e2e/helpers/spec-first.ts`. Sửa 5 mô tả trong `openapi.yaml` (PR #23) bị dấu phẩy cắt thành key thừa. Kết quả: e2e 200 đạt, 195 bỏ qua |
 | 29/11/2026 | Thêm 42 unit test giai đoạn 6 (`NotificationsService`, `ListNotificationsQueryDto`, `HealthNotificationListener`) và 86 e2e giai đoạn 6 (22 inbox chạy ngay vì đã có controller; 31 broadcast, 33 báo cáo viết trước code). Kết quả unit trên nhánh: 462 đạt, 4 todo, 3 lỗi (3 lỗi có sẵn ở giai đoạn 2 do revert PR #26) |
 | 29/11/2026 | Sửa e2e giai đoạn 6 sau khi CI PR #29 đỏ: chờ `events.waitForIdle()` trước khi reset database; chỉ đối chiếu schema cho phản hồi thành công (body lỗi chưa có `statusCode` như `ApiError`). Sửa `POST /notifications/read-all` trả 200 theo `openapi.yaml` (trước trả 201). Unit: 466 đạt, 4 todo |
+| 29/11/2026 | Thêm unit `DomainNotificationListener` (21), `DomainEventPublisher` (9), `createForUsers` (5); 7 e2e thông báo tự động từ điểm danh, đơn nghỉ (E2E-N6-15 → 21); 48 test frontend giai đoạn 6. Sửa số test trong bảng giai đoạn 6. Kết quả unit backend: 501 đạt, 4 todo; frontend 103 đạt |
