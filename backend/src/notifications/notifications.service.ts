@@ -1,14 +1,21 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { DataSource, EntityManager } from "typeorm";
+import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { Child } from "../children/child.entity";
+import { ChildParent } from "../children/child-parent.entity";
+import { Classroom } from "../classes/class.entity";
+import { ClassTeacher } from "../classes/class-teacher.entity";
 import type { User } from "../users/user.entity";
 import { ListNotificationsQueryDto } from "./dto/list-notifications-query.dto";
+import { MarkRelatedNotificationsReadDto } from "./dto/mark-related-notifications-read.dto";
+import { BroadcastNotificationDto } from "./dto/broadcast-notification.dto";
 import { Notification } from "./notification.entity";
 
-type NotificationActor = Pick<User, "id" | "role">;
+type NotificationActor = Pick<User, "id" | "role"> & Partial<Pick<User, "fullName">>;
 
 @Injectable()
 export class NotificationsService {
-	constructor(private readonly dataSource: DataSource) {}
+	constructor(private readonly dataSource: DataSource, private readonly audit: AuditLogsService) {}
 
 	async list(actor: NotificationActor, query: ListNotificationsQueryDto) {
 		const qb = this.dataSource.getRepository(Notification)
@@ -59,6 +66,59 @@ export class NotificationsService {
 			.where('"recipient_user_id" = :recipientUserId AND "read_at" IS NULL', { recipientUserId: actor.id })
 			.execute();
 		return { updated: result.affected ?? 0 };
+	}
+
+	async markRelatedRead(dto: MarkRelatedNotificationsReadDto, actor: NotificationActor) {
+		const result = await this.dataSource.getRepository(Notification)
+			.createQueryBuilder()
+			.update(Notification)
+			.set({ readAt: () => "now()" })
+			.where('"recipient_user_id" = :recipientUserId', { recipientUserId: actor.id })
+			.andWhere('"related_type" = :relatedType', { relatedType: dto.relatedType })
+			.andWhere('"related_id" IN (:...relatedIds)', { relatedIds: [...new Set(dto.relatedIds)] })
+			.andWhere('"read_at" IS NULL')
+			.execute();
+		return { updated: result.affected ?? 0 };
+	}
+
+	async broadcast(dto: BroadcastNotificationDto, actor: NotificationActor) {
+		if (actor.role !== "TEACHER") {
+			throw new ForbiddenException({ code: "ROLE_NOT_ALLOWED", message: "Chỉ giáo viên mới được gửi thông báo lớp." });
+		}
+		const classroom = await this.dataSource.getRepository(Classroom).findOneBy({ id: dto.classId });
+		if (!classroom) throw new NotFoundException({ code: "CLASS_NOT_FOUND", message: "Không tìm thấy lớp." });
+		const assigned = await this.dataSource.getRepository(ClassTeacher).exist({ where: { classId: classroom.id, teacherUserId: actor.id } });
+		if (!assigned) throw new ForbiddenException({ code: "CLASS_ACCESS_DENIED", message: "Bạn không phụ trách lớp này." });
+
+		const children = await this.dataSource.getRepository(Child).findBy({ classId: classroom.id, status: "ACTIVE" });
+		let selected = children;
+		if (dto.childIds?.length) {
+			const childIds = new Set(dto.childIds);
+			if ([...childIds].some((id) => !children.some((child) => child.id === id))) {
+				throw new ForbiddenException({ code: "CHILD_ACCESS_DENIED", message: "Có trẻ không thuộc lớp bạn phụ trách hoặc không còn hoạt động." });
+			}
+			selected = children.filter((child) => childIds.has(child.id));
+		}
+		const links = selected.length
+			? await this.dataSource.getRepository(ChildParent).find({ where: selected.map(({ id }) => ({ childId: id })), select: { parentUserId: true } })
+			: [];
+		const recipients = [...new Set(links.map(({ parentUserId }) => parentUserId))];
+		if (!recipients.length) {
+			throw new ConflictException({ code: "NO_RECIPIENTS", message: "Không có phụ huynh nào để nhận thông báo." });
+		}
+
+		await this.dataSource.transaction(async (manager) => {
+			await this.createForUsers(recipients, {
+				type: "ANNOUNCEMENT", title: dto.title, content: dto.content,
+				relatedType: "class", relatedId: classroom.id, senderUserId: actor.id,
+			}, manager);
+			await this.audit.record(manager, {
+				actorUserId: actor.id, actorName: actor.fullName ?? null, action: "BROADCAST",
+				resourceType: "class", resourceId: classroom.id,
+				newValue: { recipientCount: recipients.length },
+			});
+		});
+		return { recipientCount: recipients.length, notificationCount: recipients.length };
 	}
 
 	async createHealthUpdate(recipientUserIds: string[], childId: string) {

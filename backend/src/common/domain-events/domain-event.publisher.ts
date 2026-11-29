@@ -39,11 +39,19 @@ export interface HealthRecordChangedEvent {
 	resourceId: string;
 }
 
+export interface ActivityCreatedEvent {
+	activityId: string;
+	classId: string;
+	title: string;
+	childIds: string[];
+}
+
 export interface DomainEvents {
 	"attendance.recorded": AttendanceRecordedEvent;
 	"leave-request.created": LeaveRequestCreatedEvent;
 	"leave-request.decided": LeaveRequestDecidedEvent;
 	"health-record.changed": HealthRecordChangedEvent;
+	"activity.created": ActivityCreatedEvent;
 }
 
 type Handler<K extends keyof DomainEvents> = (payload: DomainEvents[K]) => void | Promise<void>;
