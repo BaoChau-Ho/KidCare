@@ -7,6 +7,7 @@ import { DataSource, In, Repository } from "typeorm";
 import { ChildAccessService } from "../access/child-access.service";
 import type { AccessActor } from "../access/child-access.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { ChildParent } from "../children/child-parent.entity";
 import { Child } from "../children/child.entity";
 import { Classroom } from "../classes/class.entity";
 import { isValidDateString, todayInSchool } from "../common/school-time";
@@ -120,9 +121,29 @@ export class ActivitiesService {
 		});
 	}
 
-	async getImage(activityId: string, imageId: string) {
+	async getImage(activityId: string, imageId: string, actor: AccessActor) {
 		const image = await this.dataSource.getRepository(ActivityImage).findOneBy({ id: imageId, activityId });
 		if (!image) throw this.notFound("ACTIVITY_IMAGE_NOT_FOUND", "Không tìm thấy ảnh.");
+		const activity = await this.activities.findOneBy({ id: activityId });
+		if (!activity) throw this.notFound("ACTIVITY_NOT_FOUND", "Không tìm thấy hoạt động.");
+
+		if (actor.role === "PARENT") {
+			const hasJoinedChild = await this.dataSource.getRepository(ActivityParticipant)
+				.createQueryBuilder("participant")
+				.innerJoin(
+					ChildParent,
+					"parentLink",
+					"parentLink.childId = participant.childId AND parentLink.parentUserId = :parentId",
+					{ parentId: actor.id },
+				)
+				.where("participant.activityId = :activityId", { activityId })
+				.andWhere("participant.participationStatus = :status", { status: "JOINED" })
+				.getCount();
+			if (hasJoinedChild === 0) throw this.forbidden();
+		} else {
+			await this.access.assertCanAccessClass(activity.classId, actor);
+		}
+
 		return { buffer: await readFile(this.imagePath(image.objectKey)), mimeType: image.mimeType };
 	}
 

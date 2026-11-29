@@ -1455,6 +1455,35 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
+  /uploads/activities/{activityId}/{imageId}:
+    get:
+      tags: [Activities]
+      operationId: getActivityImage
+      summary: Tải ảnh hoạt động theo quyền truy cập hoạt động
+      description: MANAGER và TEACHER được phân công vào lớp có thể xem ảnh; PARENT chỉ xem ảnh hoạt động có trẻ đã liên kết tham gia. Yêu cầu JWT.
+      parameters:
+        - name: activityId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: imageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Nội dung ảnh
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /children/{childId}/activities:
     get:
       tags: [Activities]

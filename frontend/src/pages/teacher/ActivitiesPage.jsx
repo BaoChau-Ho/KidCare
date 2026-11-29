@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import AppShell from '../../components/AppShell.jsx'
+import ActivityImage from '../../components/ActivityImage.jsx'
 import Field from '../../components/Field.jsx'
 import Select from '../../components/Select.jsx'
 import Modal from '../../components/Modal.jsx'
@@ -46,7 +47,7 @@ export default function ActivitiesPage() {
             </header>
             {a.description && <p>{a.description}</p>}
             {a.images.length > 0 && (
-              <div className="thumbs">{a.images.map((im) => <img key={im.id} src={im.url} alt={`Ảnh hoạt động ${a.title}`} loading="lazy" />)}</div>
+              <div className="thumbs">{a.images.map((im) => <ActivityImage key={im.id} image={im} alt={`Ảnh hoạt động ${a.title}`} loading="lazy" />)}</div>
             )}
             <p className="muted">Tham gia: {a.participants.length > 0 ? a.participants.map((p) => p.childName).join(', ') : 'chưa chọn trẻ'}</p>
           </article>

@@ -5,6 +5,7 @@ import ChildPills from '../../components/ChildPills.jsx'
 import Tabs from '../../components/Tabs.jsx'
 import Pagination from '../../components/Pagination.jsx'
 import HealthSummaryView from '../../components/HealthSummaryView.jsx'
+import ActivityImage from '../../components/ActivityImage.jsx'
 import useFetch from '../../hooks/useFetch.js'
 import { listChildren } from '../../services/children.js'
 import { getChildToday, listChildAttendance } from '../../services/attendance.js'
@@ -133,7 +134,7 @@ function ActivitiesTab({ childId }) {
           <article key={a.id} className="card">
             <header><h3>{a.title}</h3><span className="muted">{a.className} &middot; {fmtDate(a.date)}</span></header>
             {a.description && <p>{a.description}</p>}
-            {a.images.length > 0 && <div className="thumbs">{a.images.map((im) => <img key={im.id} src={im.url} alt={`Ảnh hoạt động ${a.title}`} loading="lazy" />)}</div>}
+            {a.images.length > 0 && <div className="thumbs">{a.images.map((im) => <ActivityImage key={im.id} image={im} alt={`Ảnh hoạt động ${a.title}`} loading="lazy" />)}</div>}
           </article>
         ))}
       </div>
