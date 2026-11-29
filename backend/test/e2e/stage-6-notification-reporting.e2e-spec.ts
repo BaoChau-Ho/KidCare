@@ -231,6 +231,77 @@ describeWhen(INBOX || BROADCAST || REPORTS, "STAGE6_E2E")("GĐ6 · thông báo v
 			expect(JSON.stringify(res.body)).not.toContain("Tôm");
 			expect(await unread("parentB")).toBe(0);
 		});
+
+		describe("thông báo tự động từ điểm danh và đơn nghỉ (stage 6, bước 4)", () => {
+			const inbox = async (who: Who) => (await http().get("/notifications", as(who)).expect(200)).body.items as Json[];
+			const leave = () => ({ childId: w.an.id, fromDate: addDays(today(), 1), toDate: addDays(today(), 2), reason: "Bé bị cảm" });
+
+			it("E2E-N6-15 check-in → phụ huynh của trẻ nhận thông báo ATTENDANCE; phụ huynh khác, giáo viên không", async () => {
+				await http().post("/attendance/check-in", w.teacherA).send({ childId: w.an.id }).expect(201);
+				await events.waitForIdle();
+				const items = await inbox("parentA");
+				expect(items).toHaveLength(1);
+				expect(items[0]).toMatchObject({ type: "ATTENDANCE", relatedId: w.an.id, isRead: false });
+				expect(items[0].title).toContain("đã đến lớp");
+				expect(await unread("parentB")).toBe(0);
+				expect(await unread("teacherA")).toBe(0);
+			});
+
+			it("E2E-N6-16 check-in rồi check-out → phụ huynh nhận hai thông báo, mới nhất là ra về", async () => {
+				await http().post("/attendance/check-in", w.teacherA).send({ childId: w.an.id }).expect(201);
+				await events.waitForIdle();
+				await http().post("/attendance/check-out", w.teacherA).send({ childId: w.an.id }).expect(200);
+				await events.waitForIdle();
+				const items = await inbox("parentA");
+				expect(items).toHaveLength(2);
+				expect(items[0].title).toContain("đã ra về");
+			});
+
+			it("E2E-N6-17 điểm danh thất bại (giáo viên lớp khác → 403) không tạo thông báo", async () => {
+				await http().post("/attendance/check-in", w.teacherB).send({ childId: w.an.id }).expect(403);
+				await events.waitForIdle();
+				expect(await unread("parentA")).toBe(0);
+			});
+
+			it("E2E-N6-18 phụ huynh gửi đơn nghỉ → giáo viên lớp nhận LEAVE có tên trẻ; giáo viên lớp khác, phụ huynh không", async () => {
+				const created = (await http().post("/leave-requests", w.parentA).send(leave()).expect(201)).body as Json;
+				await events.waitForIdle();
+				const items = await inbox("teacherA");
+				expect(items).toHaveLength(1);
+				expect(items[0]).toMatchObject({ type: "LEAVE", relatedId: created.id });
+				expect(items[0].title).toContain("An");
+				expect(await unread("teacherB")).toBe(0);
+				expect(await unread("parentA")).toBe(0);
+			});
+
+			it("E2E-N6-19 giáo viên duyệt đơn → phụ huynh tạo đơn nhận thông báo đã duyệt", async () => {
+				const created = (await http().post("/leave-requests", w.parentA).send(leave()).expect(201)).body as Json;
+				await http().post(`/leave-requests/${created.id}/approve`, w.teacherA).expect(200);
+				await events.waitForIdle();
+				const items = await inbox("parentA");
+				expect(items).toHaveLength(1);
+				expect(items[0]).toMatchObject({ type: "LEAVE", relatedId: created.id });
+				expect(items[0].title).toContain("đã được duyệt");
+			});
+
+			it("E2E-N6-20 giáo viên từ chối đơn → phụ huynh nhận thông báo bị từ chối kèm lý do", async () => {
+				const created = (await http().post("/leave-requests", w.parentA).send(leave()).expect(201)).body as Json;
+				await http().post(`/leave-requests/${created.id}/reject`, w.teacherA).send({ reason: "Trùng ngày khám sức khỏe" }).expect(200);
+				await events.waitForIdle();
+				const items = await inbox("parentA");
+				expect(items).toHaveLength(1);
+				expect(items[0].title).toContain("bị từ chối");
+				expect(items[0].content).toContain("Trùng ngày khám sức khỏe");
+			});
+
+			it("E2E-N6-21 thông báo tự động vẫn tôn trọng IDOR: phụ huynh B không đánh dấu được thông báo của phụ huynh A", async () => {
+				await http().post("/attendance/check-in", w.teacherA).send({ childId: w.an.id }).expect(201);
+				await events.waitForIdle();
+				const [item] = await inbox("parentA");
+				await http().patch(`/notifications/${item.id}/read`, w.parentB).expect(404);
+				expect(await unread("parentA")).toBe(1);
+			});
+		});
 	});
 
 	/* ===================================================== UC-13 gửi thông báo */

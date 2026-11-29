@@ -227,4 +227,40 @@ describe('GĐ6 · NotificationsService', () => {
       }
     });
   });
+
+  describe('createForUsers', () => {
+    const input = { type: 'LEAVE', title: 'Đơn xin nghỉ', content: 'Nghỉ 2 ngày', relatedType: 'leave', relatedId: 'l1' };
+
+    it('UT-NOTI-16 không có người nhận → không insert', async () => {
+      await service.createForUsers([], input);
+      expect(notifications.insert).not.toHaveBeenCalled();
+    });
+
+    it('UT-NOTI-17 người nhận lặp lại chỉ được ghi một lần, giữ thứ tự xuất hiện đầu tiên', async () => {
+      await service.createForUsers([PARENT.id, OTHER.id, PARENT.id], input);
+      const rows = notifications.insert.mock.calls[0][0] as Partial<Notification>[];
+      expect(rows.map((row) => row.recipientUserId)).toEqual([PARENT.id, OTHER.id]);
+    });
+
+    it('UT-NOTI-18 chép đủ type, title, content, relatedType, relatedId; mặc định người gửi là hệ thống (null)', async () => {
+      await service.createForUsers([PARENT.id], input);
+      const [row] = notifications.insert.mock.calls[0][0] as Partial<Notification>[];
+      expect(row).toEqual({ recipientUserId: PARENT.id, senderUserId: null, ...input });
+    });
+
+    it('UT-NOTI-19 có senderUserId thì lưu người gửi', async () => {
+      await service.createForUsers([PARENT.id], { ...input, senderUserId: OTHER.id });
+      const [row] = notifications.insert.mock.calls[0][0] as Partial<Notification>[];
+      expect(row.senderUserId).toBe(OTHER.id);
+    });
+
+    it('UT-NOTI-20 truyền EntityManager thì ghi trong transaction đó, không dùng manager mặc định', async () => {
+      const txRepo = Object.assign(createRepositoryMock(), { insert: jest.fn().mockResolvedValue(undefined) });
+      const manager = { getRepository: jest.fn(() => txRepo) };
+      await service.createForUsers([PARENT.id], input, manager as never);
+      expect(manager.getRepository).toHaveBeenCalledWith(Notification);
+      expect(txRepo.insert).toHaveBeenCalledTimes(1);
+      expect(notifications.insert).not.toHaveBeenCalled();
+    });
+  });
 });
