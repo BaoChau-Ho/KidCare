@@ -230,8 +230,12 @@ describe('GĐ7 · Cấu hình triển khai', () => {
       expect([...used].filter((k) => !declared.has(k))).toEqual([]);
     });
 
-    it('UT-DEP-20 không file nào được commit chứa private key, token truy cập hay JWT_SECRET thật', () => {
+    it('UT-DEP-20 không file nào được commit (hoặc sắp commit) chứa private key, token truy cập hay JWT_SECRET thật', () => {
       const self = relative(ROOT, __filename).split('\\').join('/');
+      // Quét cả file chưa commit nhưng không bị .gitignore bỏ qua, để bắt lỗi ngay trên máy dev thay vì đợi CI.
+      const candidates = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
+        .split('\0')
+        .filter((f) => f && !f.startsWith('.claude/'));
       const textExtensions = new Set(['', '.ts', '.tsx', '.js', '.jsx', '.json', '.md', '.yml', '.yaml', '.env', '.example', '.conf', '.html', '.css', '.sh', '.txt', '.sql']);
       // Giá trị chỉ dùng cho test/CI, đã công khai có chủ đích.
       const knownTestSecrets = new Set(['ci-only-jwt-secret-not-for-production', 'kidcare-e2e-secret']);
@@ -244,13 +248,20 @@ describe('GĐ7 · Cấu hình triển khai', () => {
         ['JWT đã ký', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,}/],
       ];
       const findings: string[] = [];
-      for (const file of tracked) {
+      // Giá trị JWT_SECRET cần soát: chuỗi trong dấu nháy (mọi file), hoặc dòng KEY=value / KEY: value trong file cấu hình, tài liệu.
+      // Trong mã nguồn, `JWT_SECRET: secret` là tên biến, không phải giá trị, nên không tính.
+      const quoted = /JWT_SECRET\s*[:=]\s*(['"`])([^'"`\n]+)\1/g;
+      const configLine = /^[\t >-]*JWT_SECRET\s*[:=]\s*([^\s'"`#]+)/gm;
+      const configExtensions = new Set(['', '.env', '.example', '.yml', '.yaml', '.md', '.sh', '.txt', '.conf']);
+      for (const file of candidates) {
         if (file === self || file.endsWith('package-lock.json') || file.startsWith('graphify-out/')) continue;
         if (!textExtensions.has(extname(file)) || !exists(file)) continue;
         const text = read(file);
         for (const [name, pattern] of rules) if (pattern.test(text)) findings.push(`${file}: ${name}`);
-        for (const m of text.matchAll(/JWT_SECRET\s*[:=]\s*['"]?([^\s'"#,}]+)/g)) {
-          if (!knownTestSecrets.has(m[1]) && !placeholder.test(m[1])) findings.push(`${file}: JWT_SECRET=${m[1].slice(0, 4)}…`);
+        const values = [...text.matchAll(quoted)].map((m) => m[2]);
+        if (configExtensions.has(extname(file))) values.push(...[...text.matchAll(configLine)].map((m) => m[1]));
+        for (const value of values) {
+          if (!knownTestSecrets.has(value) && !placeholder.test(value)) findings.push(`${file}: JWT_SECRET=${value.slice(0, 4)}…`);
         }
       }
       expect(findings).toEqual([]);
