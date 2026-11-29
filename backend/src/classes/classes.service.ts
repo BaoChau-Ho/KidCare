@@ -44,8 +44,7 @@ export class ClassesService {
 	async list(query: ListClassesQueryDto, actor: ClassActor) {
 		if (
 			actor.role !== "MANAGER" &&
-			actor.role !== "TEACHER" &&
-			actor.role !== "MEDICAL_STAFF"
+			actor.role !== "TEACHER"
 		) {
 			throw new ForbiddenException({
 				code: "CLASS_ACCESS_DENIED",
@@ -74,13 +73,7 @@ export class ClassesService {
 			.take(query.limit);
 
 		const [classes, totalItems] = await qb.getManyAndCount();
-		const items = await Promise.all(
-			classes.map((classroom) =>
-				actor.role === "MEDICAL_STAFF"
-					? this.toMedicalResponse(classroom)
-					: this.toResponse(classroom),
-			),
-		);
+		const items = await Promise.all(classes.map((classroom) => this.toResponse(classroom)));
 
 		return {
 			items,
@@ -270,16 +263,6 @@ export class ClassesService {
 			teacherUserIds: assignments.map(({ teacherUserId }) => teacherUserId),
 			teachers: teachers.map(({ id, fullName, email }) => ({ id, fullName: fullName ?? "", email })),
 			childCount,
-		};
-	}
-
-	/** Thông tin tối thiểu để nhân viên y tế lọc hồ sơ sức khỏe theo lớp. */
-	private async toMedicalResponse(classroom: Classroom) {
-		return {
-			id: classroom.id,
-			name: classroom.name,
-			academicYear: classroom.academicYear,
-			status: classroom.status,
 		};
 	}
 

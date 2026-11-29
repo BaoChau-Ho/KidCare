@@ -464,6 +464,7 @@ paths:
       tags: [Children]
       operationId: listChildren
       summary: Tìm và lọc hồ sơ trẻ
+      description: MANAGER may list all children. TEACHER may list children in assigned classes; PARENT may list linked children. MEDICAL_STAFF and ADMIN receive 403.
       parameters:
         - { $ref: '#/components/parameters/SearchQuery' }
         - name: classId
@@ -509,6 +510,7 @@ paths:
       tags: [Children]
       operationId: getChild
       summary: Xem hồ sơ trẻ
+      description: MANAGER may view any child. TEACHER may view children in assigned classes; PARENT may view linked children. MEDICAL_STAFF and ADMIN receive 403.
       responses:
         '200':
           description: Hồ sơ trẻ
@@ -567,6 +569,7 @@ paths:
       tags: [Classes]
       operationId: listClasses
       summary: Danh sách lớp theo năm học/trạng thái
+      description: MANAGER may list all classes. TEACHER may list assigned classes. PARENT, MEDICAL_STAFF, and ADMIN receive 403; medical staff use health-specific endpoints.
       parameters:
         - name: academicYear
           in: query
@@ -611,6 +614,7 @@ paths:
       tags: [Classes]
       operationId: getClass
       summary: Xem lớp
+      description: MANAGER may view any class. TEACHER may view assigned classes. PARENT, MEDICAL_STAFF, and ADMIN receive 403.
       responses:
         '200':
           description: Thông tin lớp
@@ -618,6 +622,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Classroom' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Classes]
