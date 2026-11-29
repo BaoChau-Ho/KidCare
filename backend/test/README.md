@@ -13,7 +13,8 @@ Cập nhật lần cuối: **09/11/2026**, trên `main` tại commit `bdf5064` (
 | 4 | Hồ sơ sức khỏe (UC-09) | 0 | 0 | 0 | ⏸ Chưa có code; e2e viết trước, tự bỏ qua |
 | 5 | Hoạt động, đón trẻ (UC-10, UC-11, UC-12) | 0 | 0 | 0 | ⏸ Chưa có code; e2e viết trước, tự bỏ qua |
 | 6 | Thông báo, báo cáo (UC-13, UC-14, UC-15) | 77 | 0 | 0 | 🟡 Unit đủ cho phần đã có code (inbox, thông báo tự động, bus sự kiện); broadcast, báo cáo chưa có code nên chỉ có e2e viết trước |
-| | **Tổng unit** | **423** | **4** | **0** | |
+| 7 | Kiểm thử, ổn định, triển khai | 27 | 0 | 0 | 🟡 Đã có test; 11 test `it.failing` ghi nhận lỗi triển khai đã biết (#25-#31) |
+| | **Tổng unit** | **528** | **4** | **0** | |
 
 | E2E (API thật + PostgreSQL thật) | File | Đạt | Trong đó lỗi đã biết |
 |---|---|---|---|
@@ -28,6 +29,8 @@ Cập nhật lần cuối: **09/11/2026**, trên `main` tại commit `bdf5064` (
 | 4 · Hồ sơ sức khỏe | `e2e/stage-4-health.e2e-spec.ts` | 0 (102 bỏ qua) | 0 |
 | 5 · Hoạt động, đón trẻ | `e2e/stage-5-activity-pickup.e2e-spec.ts` | 0 (93 bỏ qua) | 0 |
 | 6 · Thông báo, báo cáo | `e2e/stage-6-notification-reporting.e2e-spec.ts` | chưa chạy (29 inbox và thông báo tự động chạy ngay; 64 tự bỏ qua) | 0 |
+| 7 · Backend chạy như production | `e2e/stage-7-production-server.e2e-spec.ts` | chưa chạy trên DB (13 test; 2 test không cần DB đã chạy và đạt) | 2 (#32, #33) |
+| 7 · Hồi quy luồng chính | `e2e/stage-7-regression-journey.e2e-spec.ts` | chưa chạy (9 test) | 0 |
 | **Tổng e2e** | | **200** | **6** |
 
 Unit test stage 3 gồm 196 test trong `test/unit/stage-3/` và 18 test nằm cạnh code (`src/attendance/attendance-policy.spec.ts`: 14, `src/common/school-time.spec.ts`: 4). E2E stage 3 nằm ở gốc `test/`, do người viết code stage 3 viết kèm PR #19.
@@ -50,7 +53,9 @@ backend/test/
 │   ├── stage-<số>-*.e2e-spec.ts      e2e giai đoạn 0-2 (dùng khung A)
 │   ├── stage-4-health.e2e-spec.ts    e2e giai đoạn 4, viết trước code (dùng khung B)
 │   ├── stage-5-activity-pickup.e2e-spec.ts   e2e giai đoạn 5, viết trước code (dùng khung B)
-│   └── stage-6-notification-reporting.e2e-spec.ts   e2e giai đoạn 6; inbox chạy ngay, broadcast và báo cáo viết trước code (dùng khung B)
+│   ├── stage-6-notification-reporting.e2e-spec.ts   e2e giai đoạn 6; inbox chạy ngay, broadcast và báo cáo viết trước code (dùng khung B)
+│   ├── stage-7-production-server.e2e-spec.ts   e2e giai đoạn 7: chạy src/main.ts trong tiến trình riêng, như khi triển khai
+│   └── stage-7-regression-journey.e2e-spec.ts  e2e giai đoạn 7: luồng chính từ đăng ký tới audit (dùng khung A)
 ├── attendance-leave.e2e-spec.ts      e2e giai đoạn 3 (dùng khung B)
 ├── database-constraints.e2e-spec.ts
 ├── openapi-contract.e2e-spec.ts
@@ -62,7 +67,8 @@ backend/test/
     ├── stage-1/            giai đoạn 1 — đăng nhập, đăng ký
     ├── stage-2/            giai đoạn 2 — tài khoản, lớp, hồ sơ trẻ
     ├── stage-3/            giai đoạn 3 — điểm danh, đơn nghỉ
-    └── stage-6/            giai đoạn 6 — thông báo (inbox, thông báo tự động, bus sự kiện)
+    ├── stage-6/            giai đoạn 6 — thông báo (inbox, thông báo tự động, bus sự kiện)
+    └── stage-7/            giai đoạn 7 — cấu hình triển khai (CI, Docker, nginx, env, secret, README)
 ```
 
 - Unit test: `test/unit/stage-<số>/<tên>.spec.ts`. Kiểm tra một class, mọi phụ thuộc (repository, `DataSource`, `JwtService`, `argon2`) đều được giả lập. Không cần database.
@@ -276,6 +282,22 @@ E2E giai đoạn 6 chưa chạy trên PostgreSQL thật (máy viết test không
 
 Test frontend giai đoạn 6 nằm ở `frontend/src/services/stage6.test.js` (48 test): quy tắc của mock server cho UC-13, 14, 15 và việc service gọi đúng API backend thật. Trên Windows, chạy Vitest từ đường dẫn ổ đĩa viết hoa (`D:\...`); mở terminal ở `d:\...` thì Vitest báo "failed to find the runner" cho mọi file.
 
+### Giai đoạn 7 — kiểm thử, ổn định, triển khai
+
+Theo điều kiện hoàn tất trong `docs/roadmap/stage-7-testing-deployment.md`: người mới dựng được theo README; tests, build, Docker, CI xanh; migration chạy từ DB trắng; health đúng; không commit secret; có quy trình backup/restore. Phần phân quyền, IDOR, token, migration trên DB trắng đã có từ giai đoạn 0-2 (mục E2E bên dưới), giai đoạn 7 không viết lại.
+
+| File | Kiểm tra | Mã test | Số test | Lỗi đã biết |
+|---|---|---|---|---|
+| `unit/stage-7/deployment-config.spec.ts` | Đọc file trong repo, không cần DB: CI gọi đúng script và đúng thứ tự (migration trước e2e); Dockerfile backend nhiều stage, image chỉ có dependency production; nginx bỏ tiền tố `/api` như Vite; compose có healthcheck và volume; `.env.example` khai báo đủ biến code đọc; không commit `.env`, private key, token, `JWT_SECRET` thật; lệnh trong README có thật | UT-DEP-01 → 26 | 27 | 11 (#13, #25-#31) |
+| `e2e/stage-7-production-server.e2e-spec.ts` | Chạy `src/main.ts` bằng ts-node trong tiến trình riêng, nối DB tạm: health; `ValidationPipe`, CORS của `main.ts`; JSON hỏng → 400; body quá lớn → 413; log không lộ mật khẩu, token, secret; PostgreSQL cắt kết nối thì server tự nối lại; SIGTERM; thiếu `JWT_SECRET` hoặc không nối được DB thì dừng với mã lỗi và không lộ mật khẩu DB | E2E-PROD-01 → 13 | 13 | 2 (#32, #33) |
+| `e2e/stage-7-regression-journey.e2e-spec.ts` | Một luồng qua API thật, token thật: phụ huynh đăng ký → admin duyệt → quản lý dựng lớp, trẻ → giáo viên điểm danh → phụ huynh nhận và đọc thông báo → đơn nghỉ → duyệt → check-out → phụ huynh khác không thấy gì → audit đủ và không chứa dữ liệu nhạy cảm → khóa tài khoản thì token cũ hết hiệu lực | E2E-JOURNEY-01 → 09 | 9 | 0 |
+
+- Hai khung e2e kia dựng app trong Jest và tự gắn `ValidationPipe`, nên không phát hiện được nếu `main.ts` thiếu cấu hình. `stage-7-production-server` chạy đúng `bootstrap()` để bắt lỗi đó. Tiến trình cần khoảng 4-15 giây để khởi động.
+- Các bước của `stage-7-regression-journey` dùng chung dữ liệu. Một bước hỏng thì các bước sau cũng hỏng, nên đọc lỗi đầu tiên.
+- E2E giai đoạn 7 chưa chạy trên PostgreSQL thật vì máy viết test không có database. Chỉ E2E-PROD-12, 13 (không cần DB) đã chạy và đạt. Đã kiểm tra kiểu bằng `tsc` và lint.
+
+Test frontend giai đoạn 7 nằm ở `frontend/src/services/stage7.test.js` (14 test, FE-D7-01 → 12): cấu hình build (`VITE_USE_MOCK`, `VITE_API_URL=/api` cho nginx); `http.js` xử lý 401 (xóa phiên, về `/login`), mất mạng, nginx trả 502 HTML, 204, lỗi validate dạng mảng, không gửi cookie, FormData; `login` với backend thật (đổi vai trò, trim email, không lưu mật khẩu, giữ mã lỗi).
+
 ### E2E — `e2e/`
 
 Kiểm tra:
@@ -316,6 +338,16 @@ Kiểm tra:
 | 22 | Đơn nghỉ dài 367 ngày vẫn được nhận dù thông báo lỗi ghi "tối đa 366 ngày": service so `daysBetween(from, to) > 366`, mà `daysBetween` không tính ngày đầu. Sửa: so `daysBetween(from, to) + 1 > 366` hoặc `>= 366`. Test: UT-LEAVE-05b | `LeaveRequestsService.validateDates` | Trivial | Mở |
 | 23 | Bản ghi EARLY_LEAVE, giáo viên chỉ sửa giờ về (không gửi `status`) thì trạng thái bị tính lại thành PRESENT/LATE, mất EARLY_LEAVE. Test ghi nhận hành vi hiện tại: UT-ATT-52 | `AttendanceService.update` | Cần nhóm chốt | Mở |
 | 24 | Phụ huynh rút đơn không phát sự kiện, nên khi có Stage 6 giáo viên sẽ không được báo đơn đã rút. Test ghi nhận hành vi hiện tại: UT-LEAVE-44 | `LeaveRequestsService.cancel` | Cần nhóm chốt | Mở |
+| 25 | Chưa có `backend/.dockerignore`. Build context là `./backend` nên `.dockerignore` ở gốc repo không có tác dụng: `COPY . .` chép `backend/.env` (secret) vào layer build và đè `node_modules` của máy dev lên bản vừa `npm ci`. Test: UT-DEP-07 | `backend/` | Major | Mở |
+| 26 | Image backend không khai báo `USER`, tiến trình Node chạy bằng root. Image `node` có sẵn user `node`. Test: UT-DEP-08 | `backend/Dockerfile` | Minor | Mở |
+| 27 | Không chạy được migration từ image production: `migration:run` cần ts-node (devDependency) và `src/`, image chỉ có `dist/`; `data-source.ts` trỏ glob vào `src/...`. Test: UT-DEP-09 | `backend/package.json`, `src/database/data-source.ts` | Major | Mở |
+| 28 | Image frontend build bằng `node:20-alpine` (Node 20 hết hỗ trợ từ 30/04/2026), CI kiểm tra frontend bằng Node 24. Dockerfile còn lặp dòng `COPY nginx.conf`. Test: UT-DEP-12 | `frontend/Dockerfile` | Minor | Mở |
+| 29 | Image frontend chạy bằng dữ liệu giả, không gọi backend: `config.js` mặc định dùng mock khi thiếu `VITE_USE_MOCK`, `.dockerignore` loại mọi `.env`, Dockerfile không đặt biến. `VITE_API_URL` mặc định `http://localhost:3000` (máy người xem), phía sau nginx phải là `/api`. Test: UT-DEP-13, 14, FE-D7-01 | `frontend/Dockerfile`, `src/services/config.js` | Major | Mở |
+| 30 | README yêu cầu Node.js 20, CI và image backend dùng Node 24. Test: UT-DEP-23 | `README.md` | Trivial | Mở |
+| 31 | README chưa có quy trình backup/restore database, rollback migration (`migration:revert`), nạp dữ liệu demo (`seed:demo`), dù roadmap Stage 7 yêu cầu. Test: UT-DEP-24, 25, 26 | `README.md` | Minor | Mở |
+| 32 | Phản hồi có header `X-Powered-By: Express`, lộ công nghệ server. Sửa: `app.getHttpAdapter().getInstance().disable('x-powered-by')` hoặc dùng helmet. Test: E2E-PROD-05 | `src/main.ts` | Trivial | Mở |
+| 33 | SIGTERM (lệnh `docker stop`) giết tiến trình ngay, request đang chạy bị cắt: `main.ts` không gọi `app.enableShutdownHooks()`, `DatabaseModule` không đóng DataSource (xem #20). Test: E2E-PROD-11 | `src/main.ts`, `src/database/database.module.ts` | Minor | Mở |
+| 34 | `main.ts` cấu hình cứng: CORS chỉ cho `http://localhost:5173`, Swagger `/docs` luôn bật kể cả production. Khi triển khai trên tên miền thật thì cần đọc từ biến môi trường. Chưa có test vì chưa chốt cách làm | `src/main.ts` | Cần nhóm chốt | Mở |
 
 ## Cách cập nhật file này
 
@@ -340,3 +372,4 @@ Mỗi khi thêm hoặc chuyển test từ `todo` sang chạy thật:
 | 29/11/2026 | Thêm 42 unit test giai đoạn 6 (`NotificationsService`, `ListNotificationsQueryDto`, `HealthNotificationListener`) và 86 e2e giai đoạn 6 (22 inbox chạy ngay vì đã có controller; 31 broadcast, 33 báo cáo viết trước code). Kết quả unit trên nhánh: 462 đạt, 4 todo, 3 lỗi (3 lỗi có sẵn ở giai đoạn 2 do revert PR #26) |
 | 29/11/2026 | Sửa e2e giai đoạn 6 sau khi CI PR #29 đỏ: chờ `events.waitForIdle()` trước khi reset database; chỉ đối chiếu schema cho phản hồi thành công (body lỗi chưa có `statusCode` như `ApiError`). Sửa `POST /notifications/read-all` trả 200 theo `openapi.yaml` (trước trả 201). Unit: 466 đạt, 4 todo |
 | 29/11/2026 | Thêm unit `DomainNotificationListener` (21), `DomainEventPublisher` (9), `createForUsers` (5); 7 e2e thông báo tự động từ điểm danh, đơn nghỉ (E2E-N6-15 → 21); 48 test frontend giai đoạn 6. Sửa số test trong bảng giai đoạn 6. Kết quả unit backend: 501 đạt, 4 todo; frontend 103 đạt |
+| 29/11/2026 | Thêm test giai đoạn 7: 27 unit cấu hình triển khai (`unit/stage-7/`), 13 e2e chạy backend như production, 9 e2e hồi quy luồng chính, 14 test frontend (`stage7.test.js`). Ghi nhận vấn đề #25-#34. Kết quả unit backend: 528 đạt, 4 todo; frontend 117 đạt; e2e giai đoạn 7 chưa chạy trên DB |
