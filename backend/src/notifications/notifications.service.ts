@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { DataSource } from "typeorm";
+import { DataSource, EntityManager } from "typeorm";
 import type { User } from "../users/user.entity";
 import { ListNotificationsQueryDto } from "./dto/list-notifications-query.dto";
 import { Notification } from "./notification.entity";
@@ -73,6 +73,31 @@ export class NotificationsService {
 			relatedType: "child",
 			relatedId: childId,
 		})));
+	}
+
+	async createForUsers(
+		recipientUserIds: string[],
+		input: Pick<Notification, "type" | "title" | "content" | "relatedType" | "relatedId"> &
+			Partial<Pick<Notification, "senderUserId">>,
+		manager?: EntityManager,
+	) {
+		const uniqueIds = [...new Set(recipientUserIds)];
+		if (!uniqueIds.length) return;
+
+		const repository = (manager ?? this.dataSource.manager).getRepository(Notification);
+		await repository.insert(
+			uniqueIds.map((recipientUserId) =>
+				repository.create({
+					recipientUserId,
+					senderUserId: input.senderUserId ?? null,
+					type: input.type,
+					title: input.title,
+					content: input.content,
+					relatedType: input.relatedType,
+					relatedId: input.relatedId,
+				}),
+			),
+		);
 	}
 
 	private toResponse(item: Notification) {

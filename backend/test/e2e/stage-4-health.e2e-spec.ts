@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { INestApplication } from "@nestjs/common";
 import { DataSource } from "typeorm";
+import { DomainEventPublisher } from "../../src/common/domain-events/domain-event.publisher";
 import { addDays, todayInSchool } from "../../src/common/school-time";
 import { api, createTestApp, resetDatabase, seedWorld } from "../helpers/test-app";
 import type { World } from "../helpers/test-app";
@@ -32,6 +33,7 @@ maybe("GĐ4 · hồ sơ sức khỏe (UC-09)", () => {
 	let app: INestApplication;
 	let dataSource: DataSource;
 	let w: World;
+	let events: DomainEventPublisher;
 	let expectSchema: ReturnType<typeof openApiMatcher>;
 
 	const http = () => api(app);
@@ -61,11 +63,16 @@ maybe("GĐ4 · hồ sơ sức khỏe (UC-09)", () => {
 	beforeAll(async () => {
 		expectSchema = openApiMatcher();
 		({ app, dataSource } = await createTestApp());
+		events = app.get(DomainEventPublisher, { strict: false });
 	});
 	afterAll(async () => { await app?.close(); });
 	beforeEach(async () => {
+		await events.waitForIdle();
 		await resetDatabase(dataSource);
 		w = await seedWorld(dataSource);
+	});
+	afterEach(async () => {
+		await events.waitForIdle();
 	});
 
 	/* ===================================================== số đo */
