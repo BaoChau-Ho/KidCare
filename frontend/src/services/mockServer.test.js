@@ -4,10 +4,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { mockRequest } from './mockServer.js'
 import { resetMockDb } from './mockDb.js'
 import { saveSession } from './auth.js'
-import { todayStr } from './dates.js'
+import { addDays, todayStr } from './dates.js'
 
 globalThis.__MOCK_DELAY__ = 0
 const TODAY = todayStr()
+const REPORT_RANGE = { from: addDays(TODAY, -29), to: TODAY }
 const as = (email, role) => saveSession({ user: { email, role }, token: 't' })
 const call = async (method, path, o) => {
   try { return { ok: true, data: await mockRequest(method, path, o) } }
@@ -244,15 +245,15 @@ describe('UC-13/14 thông báo', () => {
 
 describe('UC-15 báo cáo', () => {
   it('khớp dữ liệu nguồn, chặn khoảng ngày sai, chỉ quản lý được xem, không lộ dữ liệu cá nhân', async () => {
-    const r = await call('GET', '/reports/attendance', { query: {} })
+    const r = await call('GET', '/reports/attendance', { query: REPORT_RANGE })
     expect(r.data.byClass.reduce((s, c) => s + c.total, 0)).toBe(r.data.summary.total)
     expect(r.data.byDay.reduce((s, d) => s + d.total, 0)).toBe(r.data.summary.total)
     expect((await call('GET', '/reports/attendance', { query: { from: '2026-02-01', to: '2026-01-01' } })).status).toBe(400)
     expect((await call('GET', '/reports/attendance', { query: { from: '2020-01-01', to: '2026-01-01' } })).status).toBe(400)
-    const h = JSON.stringify((await call('GET', '/reports/health', { query: {} })).data)
+    const h = JSON.stringify((await call('GET', '/reports/health', { query: REPORT_RANGE })).data)
     expect(h).not.toContain('Đậu phộng'); expect(h).not.toContain('Minh An')
     teacher()
-    expect((await call('GET', '/reports/attendance', { query: {} })).status).toBe(403)
+    expect((await call('GET', '/reports/attendance', { query: REPORT_RANGE })).status).toBe(403)
   })
 })
 
