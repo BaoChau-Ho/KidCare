@@ -7,6 +7,7 @@ import { DataSource, In, Repository } from "typeorm";
 import { ChildAccessService } from "../access/child-access.service";
 import type { AccessActor } from "../access/child-access.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { DomainEventPublisher } from "../common/domain-events/domain-event.publisher";
 import { ChildParent } from "../children/child-parent.entity";
 import { Child } from "../children/child.entity";
 import { Classroom } from "../classes/class.entity";
@@ -29,6 +30,7 @@ export class ActivitiesService {
 		private readonly dataSource: DataSource,
 		private readonly access: ChildAccessService,
 		private readonly audit: AuditLogsService,
+		private readonly events: DomainEventPublisher,
 	) {}
 
 	async create(dto: CreateActivityDto, actor: AccessActor, ipAddress: string | null) {
@@ -51,6 +53,12 @@ export class ActivitiesService {
 			if (participants.length) await manager.getRepository(ActivityParticipant).save(participants.map((p) => manager.getRepository(ActivityParticipant).create({ childId: p.childId, participationStatus: p.participationStatus, activityId: activity.id })));
 			await this.audit.record(manager, { actorUserId: actor.id, actorName: actor.fullName, action: "CREATE_ACTIVITY", resourceType: "activity", resourceId: activity.id, newValue: { classId: activity.classId, title: activity.title, date: activity.date }, ipAddress });
 			return activity;
+		});
+		this.events.publish("activity.created", {
+			activityId: saved.id,
+			classId: saved.classId,
+			title: saved.title,
+			childIds: participants.filter((participant) => participant.participationStatus === "JOINED").map(({ childId }) => childId),
 		});
 		return this.toResponse(saved);
 	}

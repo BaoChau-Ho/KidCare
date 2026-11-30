@@ -18,6 +18,18 @@ export class DomainNotificationListener implements OnModuleInit, OnModuleDestroy
 
 	onModuleInit() {
 		this.unsubscribers.push(
+			this.events.subscribe("activity.created", async (event) => {
+				if (!event.childIds.length) return;
+				const links = await this.dataSource.getRepository(ChildParent).find({
+					where: event.childIds.map((childId) => ({ childId })),
+					select: { parentUserId: true },
+				});
+				await this.notifications.createForUsers([...new Set(links.map(({ parentUserId }) => parentUserId))], {
+					type: "ACTIVITY", title: `Hoạt động mới: ${event.title}`,
+					content: "Lớp vừa đăng hoạt động mới cho trẻ.",
+					relatedType: "activity", relatedId: event.activityId,
+				});
+			}),
 			this.events.subscribe("leave-request.created", async (event) => {
 				const teachers = await this.dataSource.getRepository(ClassTeacher).find({
 					where: { classId: event.classId }, select: { teacherUserId: true },

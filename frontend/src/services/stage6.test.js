@@ -111,14 +111,14 @@ describe('GĐ6 · UC-13 gửi thông báo (mock)', () => {
   it('FE-B6-02 nhóm trẻ: chỉ phụ huynh của trẻ được chọn nhận', async () => {
     teacher()
     const before = countFor('parent2@demo.com')
-    expect((await send({ classId: mam1.id, childIds: [an.id] })).data.recipientCount).toBe(1)
+    expect((await send({ childIds: [an.id] })).data.recipientCount).toBe(1)
     expect(countFor('parent2@demo.com')).toBe(before)
   })
 
   it('FE-B6-03 có trẻ lớp khác trong nhóm → 403, không gửi cho ai', async () => {
     teacher()
     const before = loadDb().notifications.length
-    expect((await send({ classId: mam1.id, childIds: [an.id, linh.id] })).status).toBe(403)
+    expect((await send({ childIds: [an.id, linh.id] })).status).toBe(403)
     expect(loadDb().notifications.length).toBe(before)
   })
 
@@ -196,7 +196,7 @@ describe('GĐ6 · UC-15 báo cáo (mock)', () => {
 
   it('FE-R6-03 theo lớp: bỏ lớp đã đóng; sĩ số chỉ tính trẻ đang học', async () => {
     manager()
-    const { items } = (await call('GET', '/reports/classes', { query: { from, to } })).data
+    const items = (await call('GET', '/reports/classes', { query: { from, to } })).data
     expect(items.map((c) => c.className).sort()).toEqual(['Lớp Chồi 1', 'Lớp Mầm 1'])
     expect(items.find((c) => c.classId === mam1.id).childCount).toBe(2)
   })

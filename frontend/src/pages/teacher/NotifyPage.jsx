@@ -43,7 +43,8 @@ export default function NotifyPage() {
     if (Object.keys(errs).length) return
     setBusy(true)
     try {
-      const r = await broadcast({ classId: cid, title: form.title.trim(), content: form.content.trim(), ...(audience === 'some' ? { childIds: [...picked] } : {}) })
+      const target = audience === 'some' ? { childIds: [...picked] } : { classId: cid }
+      const r = await broadcast({ ...target, title: form.title.trim(), content: form.content.trim() })
       setResult(r)
       setForm({ title: '', content: '' }); setPicked(new Set()); setAudience('all')
     } catch (err2) {

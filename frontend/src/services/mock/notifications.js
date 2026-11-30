@@ -1,6 +1,6 @@
 // UC-13 (giáo viên gửi thông báo) và UC-14 (xem thông báo của chính mình)
 import { ApiError } from '../apiError.js'
-import { route, need, found, bad, now, audit, paginate, me, classAccess, notify, parentsOf } from '../mockCore.js'
+import { route, need, found, bad, now, audit, paginate, me, classAccess, isTeacherOf, notify, parentsOf } from '../mockCore.js'
 
 const out = (n) => ({ ...n, isRead: !!n.readAt })
 
@@ -28,22 +28,30 @@ route('POST', '/notifications/read-all', ({ db, actor }) => {
 
 route('POST', '/notifications/broadcast', ({ db, actor, body }) => {
   need(actor, 'TEACHER')
+  if (Boolean(body.classId) === Boolean(body.childIds)) bad('Chọn classId hoặc childIds, không gửi đồng thời cả hai.')
+  if (body.childIds && (!Array.isArray(body.childIds) || body.childIds.length === 0 || new Set(body.childIds).size !== body.childIds.length)) bad('Danh sách childIds phải có ít nhất một trẻ và không được trùng.', 'childIds')
   const title = (body.title || '').trim(), content = (body.content || '').trim()
   if (!title) bad('Nhập tiêu đề.', 'title')
   if (title.length > 200) bad('Tiêu đề tối đa 200 ký tự.', 'title')
   if (!content) bad('Nhập nội dung.', 'content')
   if (content.length > 5000) bad('Nội dung tối đa 5000 ký tự.', 'content')
-  const cls = found(db.classes.find((c) => c.id === body.classId), 'lớp')
-  classAccess(db, actor, cls.id) // không gửi được cho lớp ngoài phân công
-  let kids = db.children.filter((c) => c.classId === cls.id && c.status === 'ACTIVE')
-  if (Array.isArray(body.childIds) && body.childIds.length) {
-    const set = new Set(body.childIds)
-    if ([...set].some((id) => !kids.some((c) => c.id === id))) throw new ApiError(403, 'FORBIDDEN', 'Có trẻ không thuộc lớp bạn phụ trách.')
-    kids = kids.filter((c) => set.has(c.id))
+  let cls = null
+  let kids
+  if (body.classId) {
+    cls = found(db.classes.find((c) => c.id === body.classId), 'lớp')
+    classAccess(db, actor, cls.id) // không gửi được cho lớp ngoài phân công
+    kids = db.children.filter((c) => c.classId === cls.id && c.status === 'ACTIVE')
+  } else {
+    kids = body.childIds.map((id) => db.children.find((c) => c.id === id))
+    if (kids.some((c) => !c || c.status !== 'ACTIVE' || !isTeacherOf(db, actor, c.classId))) throw new ApiError(403, 'FORBIDDEN', 'Có trẻ không thuộc lớp bạn phụ trách hoặc không còn hoạt động.')
   }
   const recipients = [...new Set(kids.flatMap((c) => parentsOf(db, c.id)))] // khử trùng người nhận (phụ huynh có nhiều con)
   if (recipients.length === 0) throw new ApiError(409, 'NO_RECIPIENTS', 'Không có phụ huynh nào để nhận thông báo này. Hãy liên kết phụ huynh với trẻ trước.')
-  notify(db, recipients, { senderUserId: me(db, actor).id, type: 'ANNOUNCEMENT', relatedType: 'class', relatedId: cls.id, title, content })
-  audit(db, actor, 'BROADCAST', 'class', cls.id, { label: cls.name, after: { recipients: recipients.length } })
+  const relatedType = cls ? 'class' : 'child'
+  const relatedId = cls?.id ?? (kids.length === 1 ? kids[0].id : null)
+  const resourceType = cls ? 'class' : 'child'
+  const resourceId = cls?.id ?? kids[0].id
+  notify(db, recipients, { senderUserId: me(db, actor).id, type: 'ANNOUNCEMENT', relatedType, relatedId, title, content })
+  audit(db, actor, 'BROADCAST', resourceType, resourceId, { label: cls?.name ?? (kids.length === 1 ? kids[0].name : 'Nhóm trẻ'), after: { recipients: recipients.length } })
   return { recipientCount: recipients.length, notificationCount: recipients.length }
 })

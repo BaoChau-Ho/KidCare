@@ -21,7 +21,7 @@ export default function ReportsPage() {
   const fn = { attendance: attendanceReport, classes: classReport, health: healthReport }[tab]
   const q = { from: range.from, to: range.to, ...(tab !== 'classes' ? { classId } : {}) }
   // Gắn nhãn tab vào dữ liệu để không vẽ nhầm dữ liệu của tab trước trong lúc tab mới đang tải
-  const { data: raw, loading, error, reload } = useFetch(() => (clientErr ? Promise.resolve(null) : fn(q).then((d) => ({ ...d, _tab: tab }))), [tab, classId, range.from, range.to])
+  const { data: raw, loading, error, reload } = useFetch(() => (clientErr ? Promise.resolve(null) : fn(q).then((d) => ({ ...(tab === 'classes' ? { items: d, from: range.from, to: range.to } : d), _tab: tab }))), [tab, classId, range.from, range.to])
   const data = raw?._tab === tab ? raw : null
   const setR = (k) => (e) => e.target.value && setRange((r) => ({ ...r, [k]: e.target.value }))
 
