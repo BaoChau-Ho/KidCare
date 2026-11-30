@@ -5,8 +5,10 @@ import { route, need, bad, todayStr, isDate, addDays, daysBetween, isEarly } fro
 const rate = (num, den) => (den ? Math.round((num / den) * 1000) / 1000 : null) // phân số 0..1
 
 function range(query) {
-  const to = query.to || todayStr()
-  const from = query.from || addDays(to, -29)
+  const to = query.to
+  const from = query.from
+  if (!from) bad('Cần cung cấp ngày bắt đầu.', 'from')
+  if (!to) bad('Cần cung cấp ngày kết thúc.', 'to')
   if (!isDate(from)) bad('Ngày bắt đầu không hợp lệ.', 'from')
   if (!isDate(to)) bad('Ngày kết thúc không hợp lệ.', 'to')
   if (from > to) bad('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', 'from')
@@ -37,13 +39,23 @@ route('GET', '/reports/attendance', ({ db, actor, query }) => {
   const classes = classFilter(db, query)
   const ids = childIdsOf(db, classes)
   const recs = db.attendance.filter((a) => ids.has(a.childId) && a.date >= from && a.date <= to)
+  const summary = tally(db, recs)
   const byClass = classes.map((c) => {
     const kids = new Set(db.children.filter((ch) => ch.classId === c.id).map((ch) => ch.id))
     return { classId: c.id, className: c.name, academicYear: c.academicYear, ...tally(db, recs.filter((r) => kids.has(r.childId))) }
   })
   const days = [...new Set(recs.map((r) => r.date))].sort()
   const byDay = days.map((d) => ({ date: d, ...tally(db, recs.filter((r) => r.date === d)) }))
-  return { from, to, summary: tally(db, recs), byClass, byDay }
+  return {
+    from, to,
+    totalChildren: db.children.filter((c) => classes.some((k) => k.id === c.classId) && c.status === 'ACTIVE').length,
+    presentCount: summary.present,
+    lateCount: summary.late,
+    absentCount: summary.absent,
+    earlyLeaveCount: summary.earlyLeave,
+    attendanceRate: summary.attendanceRate ?? 0,
+    summary, byClass, byDay,
+  }
 })
 
 route('GET', '/reports/classes', ({ db, actor, query }) => {
@@ -61,7 +73,7 @@ route('GET', '/reports/classes', ({ db, actor, query }) => {
       attendanceRate: tally(db, db.attendance.filter((a) => ids.has(a.childId) && a.date >= from && a.date <= to)).attendanceRate,
     }
   })
-  return { from, to, items }
+  return items
 })
 
 // Chỉ đếm tổng hợp: không có tên trẻ, không có chẩn đoán

@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { DataSource } from "typeorm";
 import { Classroom } from "../classes/class.entity";
-import { isValidDateString, addDays, daysBetween, todayInSchool, SCHOOL_TIME_ZONE, ATTENDANCE_END_TIME } from "../common/school-time";
+import { isValidDateString, daysBetween, SCHOOL_TIME_ZONE, ATTENDANCE_END_TIME } from "../common/school-time";
 import type { User } from "../users/user.entity";
 import { ReportQueryDto } from "./dto/report-query.dto";
 
@@ -21,6 +21,11 @@ export class ReportsService {
 			`SELECT id, name, academic_year AS "academicYear" FROM classes WHERE ($1::uuid IS NULL OR id = $1) ORDER BY name, id`,
 			[range.classId ?? null],
 		) as Array<{ id: string; name: string; academicYear: string }>;
+		const [{ totalChildren }] = await this.dataSource.query(
+			`SELECT COUNT(*)::int AS "totalChildren" FROM children ch
+			 WHERE ch.status = 'ACTIVE' AND ($1::uuid IS NULL OR ch.class_id = $1)`,
+			[range.classId ?? null],
+		) as Array<{ totalChildren: number }>;
 		const records = await this.dataSource.query(
 			`SELECT c.id AS "classId", a.date::text AS date,
 				COUNT(*) FILTER (WHERE a.status NOT IN ('ABSENT', 'LATE'))::int AS present,
@@ -50,8 +55,18 @@ export class ReportsService {
 			...tallyFor(records.filter((row) => row.classId === classroom.id)),
 		}));
 		const dates = [...new Set(records.map((row) => row.date))].sort();
+		const summary = tallyFor(records);
 		return {
-			from: range.from, to: range.to, summary: tallyFor(records), byClass,
+			from: range.from,
+			to: range.to,
+			totalChildren: Number(totalChildren),
+			presentCount: summary.present,
+			lateCount: summary.late,
+			absentCount: summary.absent,
+			earlyLeaveCount: summary.earlyLeave,
+			attendanceRate: summary.total ? summary.attendanceRate : 0,
+			summary,
+			byClass,
 			byDay: dates.map((date) => ({ date, ...tallyFor(records.filter((row) => row.date === date)) })),
 		};
 	}
@@ -73,12 +88,12 @@ export class ReportsService {
 			 FROM classes cl WHERE cl.status = 'ACTIVE' ORDER BY cl.name, cl.id`,
 			[range.from, range.to],
 		) as Array<Record<string, unknown>>;
-		return { from: range.from, to: range.to, items: rows.map((row) => ({
+		return rows.map((row) => ({
 			...row,
 			childCount: Number(row.childCount), teacherCount: Number(row.teacherCount),
 			activityCount: Number(row.activityCount), leaveCount: Number(row.leaveCount),
 			attendanceRate: row.attendanceRate === null ? null : Number(row.attendanceRate),
-		})) };
+		}));
 	}
 
 	async health(query: ReportQueryDto, actor: ReportActor) {
@@ -105,8 +120,8 @@ export class ReportsService {
 	}
 
 	private range(query: ReportQueryDto): Range {
-		const to = query.to ?? todayInSchool();
-		const from = query.from ?? addDays(to, -29);
+		const to = query.to;
+		const from = query.from;
 		if (!isValidDateString(from)) throw this.invalid("Ngày bắt đầu không hợp lệ.", "from");
 		if (!isValidDateString(to)) throw this.invalid("Ngày kết thúc không hợp lệ.", "to");
 		if (from > to) throw this.invalid("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.", "from");

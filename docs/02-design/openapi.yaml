@@ -1828,7 +1828,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ClassesReport'
+                type: array
+                items: { $ref: '#/components/schemas/ClassReport' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1899,14 +1900,12 @@ components:
     FromDate:
       name: from
       in: query
-      description: Mặc định là 30 ngày gần nhất nếu bỏ qua.
-      required: false
+      required: true
       schema: { type: string, format: date }
     ToDate:
       name: to
       in: query
-      description: Mặc định là ngày hiện tại theo múi giờ của trường nếu bỏ qua.
-      required: false
+      required: true
       schema: { type: string, format: date }
 
   responses:
@@ -2828,6 +2827,12 @@ components:
       properties:
         from: { type: string, format: date }
         to: { type: string, format: date }
+        totalChildren: { type: integer, minimum: 0 }
+        presentCount: { type: integer, minimum: 0 }
+        lateCount: { type: integer, minimum: 0 }
+        absentCount: { type: integer, minimum: 0 }
+        earlyLeaveCount: { type: integer, minimum: 0 }
+        attendanceRate: { type: number, minimum: 0, maximum: 1 }
         summary: { $ref: '#/components/schemas/AttendanceTally' }
         byClass:
           type: array
@@ -2849,7 +2854,7 @@ components:
                 properties:
                   date: { type: string, format: date }
                 required: [date]
-      required: [from, to, summary, byClass, byDay]
+      required: [from, to, totalChildren, presentCount, lateCount, absentCount, earlyLeaveCount, attendanceRate, summary, byClass, byDay]
 
     AttendanceTally:
       type: object
