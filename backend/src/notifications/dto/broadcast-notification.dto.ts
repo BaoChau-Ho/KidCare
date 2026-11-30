@@ -1,12 +1,14 @@
 import { Transform } from "class-transformer";
-import { ArrayMaxSize, ArrayUnique, IsArray, IsOptional, IsString, IsUUID, Length } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsOptional, IsString, IsUUID, Length } from "class-validator";
 
 export class BroadcastNotificationDto {
+	@IsOptional()
 	@IsUUID()
-	classId!: string;
+	classId?: string;
 
 	@IsOptional()
 	@IsArray()
+	@ArrayMinSize(1)
 	@ArrayUnique()
 	@ArrayMaxSize(500)
 	@IsUUID("all", { each: true })

@@ -1,5 +1,5 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { DataSource, EntityManager } from "typeorm";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { DataSource, EntityManager, In } from "typeorm";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { Child } from "../children/child.entity";
 import { ChildParent } from "../children/child-parent.entity";
@@ -85,19 +85,41 @@ export class NotificationsService {
 		if (actor.role !== "TEACHER") {
 			throw new ForbiddenException({ code: "ROLE_NOT_ALLOWED", message: "Chỉ giáo viên mới được gửi thông báo lớp." });
 		}
-		const classroom = await this.dataSource.getRepository(Classroom).findOneBy({ id: dto.classId });
-		if (!classroom) throw new NotFoundException({ code: "CLASS_NOT_FOUND", message: "Không tìm thấy lớp." });
-		const assigned = await this.dataSource.getRepository(ClassTeacher).exist({ where: { classId: classroom.id, teacherUserId: actor.id } });
-		if (!assigned) throw new ForbiddenException({ code: "CLASS_ACCESS_DENIED", message: "Bạn không phụ trách lớp này." });
+		if (Boolean(dto.classId) === Boolean(dto.childIds)) {
+			throw new BadRequestException({ code: "VALIDATION_ERROR", message: "Chọn classId hoặc childIds, không gửi đồng thời cả hai." });
+		}
 
-		const children = await this.dataSource.getRepository(Child).findBy({ classId: classroom.id, status: "ACTIVE" });
-		let selected = children;
-		if (dto.childIds?.length) {
-			const childIds = new Set(dto.childIds);
-			if ([...childIds].some((id) => !children.some((child) => child.id === id))) {
+		let selected: Child[];
+		let relatedType: string;
+		let relatedId: string | null;
+		let resourceType: string;
+		let resourceId: string;
+		let className: string | null = null;
+		if (dto.classId) {
+			const classroom = await this.dataSource.getRepository(Classroom).findOneBy({ id: dto.classId });
+			if (!classroom) throw new NotFoundException({ code: "CLASS_NOT_FOUND", message: "Không tìm thấy lớp." });
+			const assigned = await this.dataSource.getRepository(ClassTeacher).exist({ where: { classId: classroom.id, teacherUserId: actor.id } });
+			if (!assigned) throw new ForbiddenException({ code: "CLASS_ACCESS_DENIED", message: "Bạn không phụ trách lớp này." });
+			selected = await this.dataSource.getRepository(Child).findBy({ classId: classroom.id, status: "ACTIVE" });
+			relatedType = "class";
+			relatedId = classroom.id;
+			resourceType = "class";
+			resourceId = classroom.id;
+			className = classroom.name;
+		} else {
+			const childIds = dto.childIds!;
+			selected = await this.dataSource.getRepository(Child).findBy({ id: In(childIds) });
+			const assignments = await this.dataSource.getRepository(ClassTeacher).findBy({ teacherUserId: actor.id });
+			const assignedClassIds = new Set(assignments.map(({ classId }) => classId));
+			if (selected.length !== childIds.length || selected.some((child) => child.status !== "ACTIVE" || !assignedClassIds.has(child.classId))) {
 				throw new ForbiddenException({ code: "CHILD_ACCESS_DENIED", message: "Có trẻ không thuộc lớp bạn phụ trách hoặc không còn hoạt động." });
 			}
-			selected = children.filter((child) => childIds.has(child.id));
+			relatedType = "child";
+			relatedId = selected.length === 1 ? selected[0].id : null;
+			resourceType = "child";
+			resourceId = selected[0].id;
+			const classroom = await this.dataSource.getRepository(Classroom).findOneBy({ id: selected[0].classId });
+			className = selected.length === 1 ? classroom?.name ?? null : null;
 		}
 		const links = selected.length
 			? await this.dataSource.getRepository(ChildParent).find({ where: selected.map(({ id }) => ({ childId: id })), select: { parentUserId: true } })
@@ -110,12 +132,12 @@ export class NotificationsService {
 		await this.dataSource.transaction(async (manager) => {
 			await this.createForUsers(recipients, {
 				type: "ANNOUNCEMENT", title: dto.title, content: dto.content,
-				relatedType: "class", relatedId: classroom.id, senderUserId: actor.id,
+				relatedType, relatedId, senderUserId: actor.id,
 			}, manager);
 			await this.audit.record(manager, {
 				actorUserId: actor.id, actorName: actor.fullName ?? null, action: "BROADCAST",
-				resourceType: "class", resourceId: classroom.id,
-				newValue: { recipientCount: recipients.length },
+				resourceType, resourceId,
+				newValue: { recipientCount: recipients.length, ...(className ? { className } : {}), childIds: selected.map(({ id }) => id) },
 			});
 		});
 		return { recipientCount: recipients.length, notificationCount: recipients.length };
