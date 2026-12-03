@@ -12,7 +12,9 @@ export class AdminGuard implements CanActivate {
     const request =
       context.switchToHttp().getRequest<AuthenticatedRequest>();
 
-    if (request.user.role !== 'ADMIN') {
+    // Nếu guard bị gắn mà thiếu JwtAuthGuard đứng trước thì request.user không có: trả 403 thay vì TypeError (500).
+    const user = request.user as AuthenticatedRequest['user'] | undefined;
+    if (user?.role !== 'ADMIN') {
       throw new ForbiddenException({
         code: 'ADMIN_ONLY',
         message: 'Chỉ admin mới có quyền thực hiện thao tác này.',

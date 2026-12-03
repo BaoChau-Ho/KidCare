@@ -1,11 +1,11 @@
 import { Transform } from "class-transformer";
-import { IsIn, IsOptional, IsString, IsUrl, IsUUID, Matches, MaxLength } from "class-validator";
+import { IsIn, IsOptional, IsString, IsUrl, IsUUID, Length, Matches, MaxLength } from "class-validator";
 
 export class UpdateChildDto {
 	@IsOptional()
 	@Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
 	@IsString()
-	@MaxLength(150)
+	@Length(1, 150)
 	name?: string;
 
 	@IsOptional()

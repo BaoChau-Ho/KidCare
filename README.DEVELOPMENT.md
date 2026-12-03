@@ -24,11 +24,11 @@ VITE_API_URL=http://localhost:3000
 
 Login gọi `POST /auth/login`; các hàm API trong `frontend/src/services/http.js` gọi backend và gửi JWT bằng header `Authorization: Bearer ...`. Tài khoản phải tồn tại trong PostgreSQL.
 
-Chế độ này áp dụng cho **mọi** request dùng `http.js`. Backend hiện triển khai phần xác thực và Stage 2 (users, audit logs, classes, children); các màn hình stage khác có thể chưa có API. Ví dụ, NotificationBell gọi `/notifications/unread-count`, endpoint hiện chưa có backend implementation nên có thể nhận `404`.
+Chế độ này áp dụng cho **mọi** request dùng `http.js`. Backend đã có API cho mọi màn hình (UC-01 đến UC-15). Nếu một màn hình nhận `404`, kiểm tra backend đang chạy bản mới nhất và đã chạy hết migration.
 
 ## 2. Cấu hình backend local
 
-Tạo `backend/.env` riêng trên máy. Repo hiện không có `backend/.env.example`; tối thiểu cần cấu hình:
+Sao chép `backend/.env.example` thành `backend/.env` (PowerShell: `Copy-Item backend/.env.example backend/.env`). File mẫu giải thích mọi biến; tối thiểu cần:
 
 ```ini
 PORT=3000
@@ -44,7 +44,7 @@ JWT_SECRET=thay-bang-secret-ngau-nhien-danh-rieng-cho-may-local
 
 ## 3. Khởi động PostgreSQL, backend và frontend
 
-Yêu cầu Node.js 20, npm và Docker Desktop đang chạy.
+Yêu cầu Node.js 24, npm và Docker Desktop đang chạy.
 
 ### Terminal 1 — PostgreSQL
 
@@ -62,13 +62,14 @@ Chờ service `db` ở trạng thái chạy/healthy.
 ```powershell
 cd backend
 npm ci
-npx typeorm-ts-node-commonjs -d src/database/data-source.ts migration:show
+npm run migration:show
 ```
 
 Xem migration nào còn chờ. Trên database local mới, sau khi đã review danh sách migration:
 
 ```powershell
 npm run migration:run
+npm run seed:demo      # tùy chọn: tài khoản, lớp, trẻ mẫu, mật khẩu Password@123
 npm run start:dev
 ```
 
@@ -92,7 +93,7 @@ npm ci
 npm run dev
 ```
 
-Mở địa chỉ Vite in trong terminal, mặc định <http://localhost:5173>. CORS backend hiện cho phép đúng origin `http://localhost:5173`; dùng `localhost`, không đổi thành `127.0.0.1` nếu chưa cập nhật CORS.
+Mở địa chỉ Vite in trong terminal, mặc định <http://localhost:5173>. CORS backend cho phép các origin trong `CORS_ORIGINS` của `backend/.env` (mặc định `http://localhost:5173`); dùng `localhost`, hoặc thêm `http://127.0.0.1:5173` vào `CORS_ORIGINS`.
 
 ## 4. Xuất mock data từ trình duyệt
 
@@ -141,8 +142,9 @@ Sau khi import, chuyển `VITE_USE_MOCK=false`, khởi động lại Vite và đ
 |---|---|
 | `ERR_CONNECTION_REFUSED` tới `localhost:3000` | Backend không chạy hoặc dùng cổng khác. Chạy `npm run start:dev` trong `backend` và kiểm tra `/health`. |
 | `/health` chạy nhưng `/health/ready` lỗi | PostgreSQL chưa chạy, hoặc `DB_HOST`/`DB_PORT`/credentials trong `backend/.env` không khớp. Với Compose hiện tại, host port là `5433`. |
-| CORS báo credentials/header/origin | Dùng đúng `http://localhost:5173`. Frontend JWT Bearer không cần cookie credentials; không thêm `credentials: 'include'` nếu chưa chuyển auth sang cookie. |
+| CORS báo credentials/header/origin | Origin của giao diện phải nằm trong `CORS_ORIGINS` (mặc định `http://localhost:5173`). Frontend JWT Bearer không cần cookie credentials; không thêm `credentials: 'include'` nếu chưa chuyển auth sang cookie. |
 | `401` ở `/auth/login` | Backend đã nhận request nhưng email/mật khẩu không đúng hoặc user chưa import/active. |
 | `401` hoặc `403` ở API | Kiểm tra JWT phiên hiện tại, role và status tài khoản. Đăng nhập lại sau khi import. |
-| `404` tại `/notifications/unread-count` hoặc API Stage khác | Endpoint đó chưa được triển khai trong backend; đây không phải lỗi kết nối. Dùng mock mode cho phần đó hoặc chờ backend implementation. |
+| `429` ở `/auth/login` | Sai mật khẩu 5 lần trong 1 phút với cùng email từ cùng máy. Chờ số giây trong thông báo (header `Retry-After`) hoặc khởi động lại backend khi đang dev. |
+| `404` ở một API nghiệp vụ | Backend chạy bản cũ hoặc thiếu migration. Chạy `npm run migration:show` và khởi động lại backend. |
 | Audit log rỗng | Importer không chuyển audit logs mock. Thực hiện mutation qua API backend; giao diện hiện lọc 30 ngày gần nhất. |

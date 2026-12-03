@@ -15,12 +15,12 @@ Các stage sắp xếp theo phụ thuộc dữ liệu và chức năng. Mỗi ro
 
 ## Trạng thái repo hiện tại
 
-- **Stage 1 — Đang hoàn thiện:** login, JWT/Admin guards, đăng ký/duyệt và UI cơ bản đã có; logout/revocation và đồng bộ OpenAPI-flow đăng ký còn cần chốt.
-- **Stage 2 — Đang triển khai:** User entity/profile migration, chuyển User ID sang UUID và auth nền đã có; API quản trị, audit log, lớp và trẻ chưa có. Cần xác nhận trạng thái migration trên DB.
-- **Stage 3–6 — Chưa bắt đầu:** chưa có module nghiệp vụ tương ứng trong backend.
-- **Stage 7 — Hạ tầng một phần đã có:** Dockerfiles, Compose và CI workflow tồn tại; backend test scripts/backend `.dockerignore` còn thiếu, CI chưa được xác nhận chạy xanh.
+Cập nhật 03/12/2026.
 
-Trạng thái này phản ánh file hiện có trong repository; migration cần được đối chiếu với database đang chạy trước khi xem là đã áp dụng.
+- **Stage 1-6 — Đã triển khai:** backend (module NestJS, migration) và frontend cho UC-01 đến UC-15, có unit test và e2e trên PostgreSQL thật. Các điểm còn mở của Stage 1 cần nhóm chốt: thời hạn access token (1 giờ so với 15 phút trong NFR-SEC-04), API logout thu hồi token, `RolesGuard` dùng chung, luồng đặt mật khẩu qua link.
+- **Stage 7 — Hoàn tất phần trong repo:** Docker chạy cả hệ thống (`docker-compose.prod.yml`), CI build và chạy thử image, giới hạn đăng nhập sai, README triển khai, backup/restore, rollback. Còn bật branch protection cho `main` trên GitHub. Chi tiết: [stage-7-testing-deployment.md](stage-7-testing-deployment.md).
+
+Danh sách lỗi và quyết định còn mở nằm trong [backend/test/README.md](../../backend/test/README.md#vấn-đề-phát-hiện-khi-viết-test).
 
 Danh mục use case: [docs/01-requirements/use-cases/README.md](../01-requirements/use-cases/README.md).
 

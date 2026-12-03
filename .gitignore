@@ -4,3 +4,6 @@ dist/
 .env.*
 !.env.example
 /mock-data.json
+
+# Ảnh hoạt động lưu trên đĩa khi chạy backend local / e2e (ACTIVITY_UPLOAD_DIR)
+uploads/

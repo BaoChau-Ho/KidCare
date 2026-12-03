@@ -180,6 +180,20 @@ export class ClassesService {
 		ipAddress: string | null,
 	) {
 		this.assertManager(actor);
+		try {
+			return await this.assignTeachersInTransaction(id, dto, actor, ipAddress);
+		} catch (error) {
+			// Hai request phân công cùng giáo viên chạy song song đều qua bước kiểm tra trùng; PK của class_teachers chặn request sau.
+			if (isUniqueViolation(error)) throw this.assignmentExists();
+			throw error;
+		}
+	}
+
+	private assignmentExists() {
+		return new ConflictException({ code: "ASSIGNMENT_EXISTS", message: "Một hoặc nhiều giáo viên đã được phân công vào lớp." });
+	}
+
+	private assignTeachersInTransaction(id: string, dto: AssignTeachersDto, actor: ClassActor, ipAddress: string | null) {
 		return this.dataSource.transaction(async (manager) => {
 			const classRepository = manager.getRepository(Classroom);
 			const classTeacherRepository = manager.getRepository(ClassTeacher);
@@ -198,9 +212,7 @@ export class ClassesService {
 			const existing = await classTeacherRepository.findBy({ classId: id });
 			const existingIds = new Set(existing.map((assignment) => assignment.teacherUserId));
 			const newIds = dto.teacherUserIds.filter((teacherId) => !existingIds.has(teacherId));
-			if (newIds.length !== dto.teacherUserIds.length) {
-				throw new ConflictException({ code: "ASSIGNMENT_EXISTS", message: "Một hoặc nhiều giáo viên đã được phân công vào lớp." });
-			}
+			if (newIds.length !== dto.teacherUserIds.length) throw this.assignmentExists();
 
 			await classTeacherRepository.save(newIds.map((teacherUserId) => classTeacherRepository.create({ classId: id, teacherUserId })));
 			await this.auditLogsService.record(manager, {

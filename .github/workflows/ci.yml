@@ -70,7 +70,23 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
+    env:
+      # Chỉ dùng trong CI, không dùng cho môi trường thật. Đặt ở cấp job vì mọi lệnh docker compose với
+      # docker-compose.prod.yml (up, logs, down) đều đòi biến này.
+      JWT_SECRET: ci-only-jwt-secret-not-for-production
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t kidcare-backend ./backend
       - run: docker build -t kidcare-frontend ./frontend
+      # Chạy thử cả hệ thống như khi triển khai: migration trên DB trắng → backend healthy → nginx chuyển /api tới backend.
+      - name: Smoke test docker-compose.prod.yml
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --wait --wait-timeout 180
+          curl --fail --silent --show-error http://localhost:8080/ | grep -q '<div id="root">'
+          curl --fail --silent --show-error http://localhost:8080/api/health/ready | grep -q '"database":"ok"'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:8080/api/auth/me)" = 401
+      - name: Log khi smoke test lỗi
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --no-color
+      - if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml down -v

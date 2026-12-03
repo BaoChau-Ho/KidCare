@@ -211,9 +211,7 @@ describe('GĐ2 · ChildrenService', () => {
       });
     });
 
-    // Lỗi đã biết: CreateChildDto bắt buộc tên 1–150 ký tự nhưng UpdateChildDto chỉ có @MaxLength(150),
-    // nên PATCH { name: "   " } lưu tên rỗng. Khi đã sửa, test này sẽ báo fail → đổi it.failing thành it.
-    it.failing('UT-CHILD-08d sửa tên trẻ thành chuỗi rỗng / toàn dấu cách → 400', async () => {
+    it('UT-CHILD-08d sửa tên trẻ thành chuỗi rỗng / toàn dấu cách → 400', async () => {
       expect(await invalidFields(UpdateChildDto, { name: '   ' })).toEqual(['name']);
     });
 

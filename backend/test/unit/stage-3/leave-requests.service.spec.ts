@@ -163,9 +163,7 @@ describe('GĐ3 · LeaveRequestsService', () => {
       await expect(service.create(dto({ toDate: addDays(TOMORROW, 365) }), PARENT, IP)).resolves.toBeDefined();
     });
 
-    // Lỗi lệch một ngày (README vấn đề #22): service so daysBetween(from, to) > 366, nhưng daysBetween không tính ngày đầu,
-    // nên đơn 367 ngày vẫn lọt qua dù thông báo lỗi ghi "tối đa 366 ngày". Sửa xong thì đổi it.failing thành it.
-    it.failing('UT-LEAVE-05b đơn 367 ngày (tính cả ngày đầu và cuối) → 400', async () => {
+    it('UT-LEAVE-05b đơn 367 ngày (tính cả ngày đầu và cuối) → 400', async () => {
       expectHttpError(await getError(() => service.create(dto({ toDate: addDays(TOMORROW, 366) }), PARENT, IP)), BadRequestException, 'VALIDATION_ERROR');
     });
 

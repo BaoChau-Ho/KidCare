@@ -1,0 +1,15 @@
+# Build context của image backend là ./backend nên .dockerignore ở gốc repo không có tác dụng ở đây.
+# Giữ secret và file của máy dev ngoài image; node_modules luôn được cài lại bằng `npm ci` trong container.
+.env
+.env.*
+!.env.example
+node_modules
+dist
+coverage
+uploads
+test
+*.tsbuildinfo
+npm-debug.log
+.git
+Dockerfile
+.dockerignore

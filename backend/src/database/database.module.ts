@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Module, OnApplicationShutdown } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 @Global()
@@ -24,4 +24,11 @@ import { DataSource } from 'typeorm';
   ],
   exports: [DataSource],
 })
-export class DatabaseModule {}
+export class DatabaseModule implements OnApplicationShutdown {
+  constructor(private readonly dataSource: DataSource) {}
+
+  /** DataSource tạo bằng useFactory nên Nest không tự đóng; app.close() gọi hook này để trả kết nối về PostgreSQL. */
+  async onApplicationShutdown(): Promise<void> {
+    if (this.dataSource.isInitialized) await this.dataSource.destroy();
+  }
+}

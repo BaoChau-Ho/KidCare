@@ -232,7 +232,7 @@ export class LeaveRequestsService {
 		if (!isValidDateString(toDate)) throw this.invalid("Ngày kết thúc không hợp lệ.", "toDate");
 		if (fromDate < todayInSchool()) throw this.invalid("Không thể xin nghỉ cho ngày đã qua.", "fromDate");
 		if (toDate < fromDate) throw this.invalid("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.", "toDate");
-		if (daysBetween(fromDate, toDate) > MAX_SPAN_DAYS) throw this.invalid(`Đơn nghỉ tối đa ${MAX_SPAN_DAYS} ngày.`, "toDate");
+		if (daysBetween(fromDate, toDate) + 1 > MAX_SPAN_DAYS) throw this.invalid(`Đơn nghỉ tối đa ${MAX_SPAN_DAYS} ngày.`, "toDate");
 	}
 
 	/** Gắn tên trẻ, lớp, phụ huynh, người duyệt bằng vài truy vấn theo lô (tránh N+1). */
