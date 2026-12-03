@@ -5,7 +5,7 @@ import { load } from 'js-yaml';
 
 // Giai đoạn 7 — kiểm tra cấu hình triển khai: CI, Dockerfile, nginx, docker-compose, biến môi trường, secret, README.
 // Đọc file trong repo, không cần database hay Docker. Mỗi test ứng với một điều kiện hoàn tất trong
-// docs/roadmap/stage-7-testing-deployment.md. Test `it.failing` là lỗi đã biết: sửa xong thì đổi thành `it`.
+// docs/roadmap/stage-7-testing-deployment.md. Các lỗi #13, #25-#31 đã sửa (03/12/2026); test `it.failing` (nếu có) là lỗi đã biết.
 // Danh sách test và vấn đề: backend/test/README.md.
 
 const ROOT = resolve(__dirname, '../../../..');
@@ -117,23 +117,18 @@ describe('GĐ7 · Cấu hình triển khai', () => {
       expect(nodeMajorOfImage(final[0])).toBe(Number(nodeVersionOf(ci.jobs.backend)));
     });
 
-    // Lỗi đã biết (README vấn đề #25): build context là ./backend, nên .dockerignore ở gốc repo không có tác dụng.
-    // `COPY . .` chép cả backend/.env (secret) vào layer build và đè node_modules của máy dev (Windows) lên bản vừa `npm ci`.
-    it.failing('UT-DEP-07 có backend/.dockerignore loại .env, node_modules, dist khỏi build context', () => {
+    it('UT-DEP-07 có backend/.dockerignore loại .env, node_modules, dist khỏi build context', () => {
       const ignored = read('backend/.dockerignore').split(/\r?\n/).map((l) => l.trim());
       expect(ignored).toEqual(expect.arrayContaining(['.env', 'node_modules', 'dist']));
     });
 
-    // Lỗi đã biết (README vấn đề #26): image không khai báo USER nên tiến trình Node chạy bằng root.
-    it.failing('UT-DEP-08 image backend chạy bằng user không phải root', () => {
+    it('UT-DEP-08 image backend chạy bằng user không phải root', () => {
       const user = final.filter((l) => /^USER\s/i.test(l)).at(-1);
       expect(user).toBeDefined();
       expect(user).not.toMatch(/^USER\s+(root|0)\b/i);
     });
 
-    // Lỗi đã biết (README vấn đề #27): `migration:run` cần ts-node (devDependency) và src/, mà image chỉ có dist/.
-    // data-source.ts còn trỏ glob vào 'src/...', nên kể cả gọi typeorm với dist/database/data-source.js cũng không thấy migration.
-    it.failing('UT-DEP-09 chạy được migration từ bản build (không cần ts-node, không trỏ vào src/)', () => {
+    it('UT-DEP-09 chạy được migration từ bản build (không cần ts-node, không trỏ vào src/)', () => {
       const scripts = scriptsOf('backend');
       expect(Object.values(scripts).some((s) => /typeorm\b(?!-ts-node).*dist\/.*data-source\.js.*migration:run/.test(s))).toBe(true);
       const dataSource = read('backend/src/database/data-source.ts');
@@ -147,9 +142,11 @@ describe('GĐ7 · Cấu hình triển khai', () => {
     const final = stages.at(-1) ?? [];
     const nginx = read('frontend/nginx.conf');
 
-    it('UT-DEP-10 image chạy là nginx, chứa bản build và cấu hình nginx của repo', () => {
+    it('UT-DEP-10 image chạy là nginx, chứa bản build và cấu hình nginx của repo (template, địa chỉ backend lấy từ BACKEND_HOST)', () => {
       expect(final[0]).toMatch(/^FROM nginx/i);
-      expect(final).toContain('COPY nginx.conf /etc/nginx/conf.d/default.conf');
+      expect(final).toContain('COPY nginx.conf /etc/nginx/templates/default.conf.template');
+      expect(final.some((l) => /^ENV BACKEND_HOST=\S+/.test(l))).toBe(true);
+      expect(nginx).toContain('proxy_pass http://${BACKEND_HOST}:3000/;');
       expect(final).toContain('COPY --from=build /app/dist /usr/share/nginx/html');
     });
 
@@ -159,21 +156,16 @@ describe('GĐ7 · Cấu hình triển khai', () => {
       expect(nginx).toMatch(/try_files \$uri \$uri\/ \/index\.html;/);
     });
 
-    // Lỗi đã biết (README vấn đề #28): CI kiểm tra frontend bằng Node 24, image build bằng Node 20 (hết hỗ trợ từ 30/04/2026).
-    it.failing('UT-DEP-12 image frontend build bằng cùng bản Node chính với CI', () => {
+    it('UT-DEP-12 image frontend build bằng cùng bản Node chính với CI', () => {
       expect(nodeMajorOfImage(build[0])).toBe(Number(nodeVersionOf(ci.jobs.frontend)));
     });
 
-    // Lỗi đã biết (README vấn đề #29): config.js mặc định dùng mock khi thiếu VITE_USE_MOCK, mà .dockerignore loại mọi .env.
-    // Image build ra chạy hoàn toàn bằng dữ liệu giả trong trình duyệt, không gọi backend.
-    it.failing('UT-DEP-13 image frontend build với VITE_USE_MOCK=false (gọi backend thật)', () => {
+    it('UT-DEP-13 image frontend build với VITE_USE_MOCK=false (gọi backend thật)', () => {
       const committedEnv = exists('frontend/.env.production') ? read('frontend/.env.production') : '';
       expect(`${build.join('\n')}\n${committedEnv}`).toMatch(/VITE_USE_MOCK[= ]["']?false/);
     });
 
-    // Lỗi đã biết (README vấn đề #29): API_URL mặc định http://localhost:3000, tức máy của người xem chứ không phải server.
-    // Phía sau nginx, frontend phải gọi đường dẫn tương đối /api để đi qua proxy.
-    it.failing('UT-DEP-14 image frontend gọi API qua /api của nginx, không phải localhost:3000', () => {
+    it('UT-DEP-14 image frontend gọi API qua /api của nginx, không phải localhost:3000', () => {
       const committedEnv = exists('frontend/.env.production') ? read('frontend/.env.production') : '';
       expect(`${build.join('\n')}\n${committedEnv}`).toMatch(/VITE_API_URL[= ]["']?\/api\b/);
     });
@@ -199,6 +191,46 @@ describe('GĐ7 · Cấu hình triển khai', () => {
     });
   });
 
+  describe('docker-compose.prod.yml (chạy cả hệ thống bằng Docker)', () => {
+    type Service = {
+      build?: string;
+      image?: string;
+      command?: string[];
+      ports?: string[];
+      volumes?: string[];
+      environment?: Record<string, string | number>;
+      depends_on?: Record<string, { condition: string }>;
+    };
+    const prod = load(read('docker-compose.prod.yml')) as { services: Record<string, Service>; volumes?: Record<string, unknown> };
+    const { migrate, backend, frontend } = prod.services;
+
+    it('UT-DEP-27 migration chạy bằng bản build trên DB đã healthy; backend chỉ khởi động khi migration thành công', () => {
+      expect(migrate.command?.join(' ')).toMatch(/npm run migration:run:prod/);
+      expect(scriptsOf('backend')).toHaveProperty('migration:run:prod');
+      expect(migrate.depends_on?.db.condition).toBe('service_healthy');
+      expect(backend.depends_on?.migrate.condition).toBe('service_completed_successfully');
+      expect(frontend.depends_on?.backend.condition).toBe('service_healthy');
+    });
+
+    it('UT-DEP-28 chỉ frontend mở cổng ra ngoài; JWT_SECRET bắt buộc, không có giá trị mặc định', () => {
+      expect(backend.ports).toBeUndefined();
+      expect(migrate.ports).toBeUndefined();
+      expect(frontend.ports?.length).toBe(1);
+      expect(String(backend.environment?.JWT_SECRET)).toMatch(/^\$\{JWT_SECRET:\?/);
+      expect(backend.environment?.NODE_ENV).toBe('production');
+    });
+
+    it('UT-DEP-29 nginx chuyển /api tới service backend; backend tin đúng 1 proxy, URL ảnh đi qua /api, ảnh nằm trong volume', () => {
+      expect(frontend.environment?.BACKEND_HOST).toBe('backend');
+      expect(Number(backend.environment?.TRUST_PROXY)).toBe(1);
+      expect(backend.environment?.PUBLIC_API_URL).toBe('/api');
+      const uploadDir = String(backend.environment?.ACTIVITY_UPLOAD_DIR);
+      const mounted = (backend.volumes ?? []).map((v) => v.split(':')).find(([name]) => name in (prod.volumes ?? {}));
+      expect(mounted).toBeDefined();
+      expect(uploadDir.startsWith(`${mounted?.[1]}/`)).toBe(true);
+    });
+  });
+
   describe('biến môi trường và secret', () => {
     const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
 
@@ -209,8 +241,7 @@ describe('GĐ7 · Cấu hình triển khai', () => {
       expect(envFiles).toEqual([]);
     });
 
-    // Lỗi đã biết (README vấn đề #13): README bảo `cp .env.example .env` nhưng backend/.env.example không có.
-    it.failing('UT-DEP-18 backend/.env.example khai báo mọi biến process.env mà backend đọc', () => {
+    it('UT-DEP-18 backend/.env.example khai báo mọi biến process.env mà backend đọc', () => {
       const used = new Set(
         sourceFiles('backend/src', ['.ts']).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((m) => m[1])),
       );
@@ -284,23 +315,21 @@ describe('GĐ7 · Cấu hình triển khai', () => {
       expect(readme).toMatch(/\/docs\b/);
     });
 
-    // Lỗi đã biết (README vấn đề #30): README yêu cầu Node.js 20, CI và image backend dùng Node 24.
-    it.failing('UT-DEP-23 bản Node trong README khớp bản Node CI dùng', () => {
+    it('UT-DEP-23 bản Node trong README khớp bản Node CI dùng', () => {
       const required = Number(/Node\.js (\d+)/.exec(readme)?.[1]);
       expect(required).toBe(Number(nodeVersionOf(ci.jobs.backend)));
     });
 
-    // Lỗi đã biết (README vấn đề #31): roadmap Stage 7 yêu cầu quy trình backup/restore, seed demo, rollback; README chưa có.
-    it.failing('UT-DEP-24 README có quy trình backup và restore database (pg_dump / pg_restore hoặc psql)', () => {
+    it('UT-DEP-24 README có quy trình backup và restore database (pg_dump / pg_restore hoặc psql)', () => {
       expect(readme).toMatch(/pg_dump/);
       expect(readme).toMatch(/pg_restore|psql/);
     });
 
-    it.failing('UT-DEP-25 README hướng dẫn rollback migration (`npm run migration:revert`)', () => {
+    it('UT-DEP-25 README hướng dẫn rollback migration (`npm run migration:revert`)', () => {
       expect(readme).toMatch(/npm run migration:revert/);
     });
 
-    it.failing('UT-DEP-26 README hướng dẫn nạp dữ liệu demo (`npm run seed:demo`)', () => {
+    it('UT-DEP-26 README hướng dẫn nạp dữ liệu demo (`npm run seed:demo`)', () => {
       expect(readme).toMatch(/npm run seed:demo/);
     });
   });

@@ -10,7 +10,7 @@ import { createMigratedDatabase, dropDatabase, PASSWORD, uniqueDbName } from './
 // Giai đoạn 7 — chạy backend đúng như khi triển khai: tiến trình riêng, đi qua bootstrap() của src/main.ts
 // (CORS, ValidationPipe, Swagger, app.listen), nối PostgreSQL thật. Hai khung e2e kia dựng app trong Jest
 // nên không kiểm tra được phần cấu hình nằm trong main.ts, việc tắt bằng SIGTERM, hay lỗi lúc khởi động.
-// Tiến trình chạy bằng ts-node (không cần `npm run build` trước). Test `it.failing` là lỗi đã biết.
+// Tiến trình chạy bằng ts-node (không cần `npm run build` trước).
 // Danh sách test và vấn đề: backend/test/README.md.
 
 const BACKEND = resolve(__dirname, '../..');
@@ -124,8 +124,7 @@ describe('GĐ7 · Backend chạy như production (e2e)', () => {
     expect(evil.headers['access-control-allow-origin']).not.toBe('*');
   });
 
-  // Lỗi đã biết (README vấn đề #32): Express mặc định gửi `X-Powered-By: Express`, lộ công nghệ server cho kẻ dò quét.
-  it.failing('E2E-PROD-05 phản hồi không có header X-Powered-By', async () => {
+  it('E2E-PROD-05 phản hồi không có header X-Powered-By', async () => {
     const res = await http().get('/health').expect(200);
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
@@ -174,9 +173,8 @@ describe('GĐ7 · Backend chạy như production (e2e)', () => {
       expect(exit).not.toBeNull();
     }, 20_000);
 
-    // Lỗi đã biết (README vấn đề #20, #33): main.ts không gọi enableShutdownHooks() và DatabaseModule không đóng DataSource,
-    // nên SIGTERM giết tiến trình ngay (request đang chạy bị cắt ngang) thay vì đóng kết nối rồi thoát mã 0.
-    it.failing('E2E-PROD-11 SIGTERM → tắt êm: thoát mã 0, không bị tín hiệu giết', () => {
+    // Windows không gửi được SIGTERM thật: proc.kill() luôn giết tiến trình ngay, nên chỉ kiểm tra trên Linux/macOS (CI).
+    (process.platform === 'win32' ? it.skip : it)('E2E-PROD-11 SIGTERM → tắt êm: thoát mã 0, không bị tín hiệu giết', () => {
       expect(exit).toEqual({ code: 0, signal: null });
     });
   });

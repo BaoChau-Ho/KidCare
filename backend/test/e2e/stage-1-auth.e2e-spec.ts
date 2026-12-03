@@ -70,9 +70,7 @@ describe('GĐ1 · Auth API (e2e)', () => {
       expect(row.password_hash).not.toContain(PASSWORD);
     });
 
-    // Lỗi đã biết (README vấn đề #5): chưa giới hạn số lần đăng nhập sai (NFR-SEC-03: 5 lần / phút).
-    // Khi đã có rate limit, test này sẽ báo fail → đổi it.failing thành it.
-    it.failing('E2E-AUTH-07 sai mật khẩu 5 lần liên tiếp → lần thứ 6 bị chặn (429)', async () => {
+    it('E2E-AUTH-07 sai mật khẩu 5 lần liên tiếp → lần thứ 6 bị chặn (429)', async () => {
       const victim = await e2e.createUser('PARENT');
       for (let i = 0; i < 5; i++) await login(victim.email, 'Wrong@123').expect(401);
       await login(victim.email, 'Wrong@123').expect(429);

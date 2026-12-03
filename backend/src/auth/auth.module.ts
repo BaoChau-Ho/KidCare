@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { AdminGuard } from './admin.guard';
+import { LoginThrottleService } from './login-throttle.service';
 
 const jwtSecret = process.env.JWT_SECRET;
 
@@ -22,7 +23,7 @@ if (!jwtSecret) {
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, AdminGuard],
+  providers: [AuthService, JwtAuthGuard, AdminGuard, LoginThrottleService],
   exports: [JwtModule, TypeOrmModule, JwtAuthGuard, AdminGuard],
 })
 export class AuthModule {}

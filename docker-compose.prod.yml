@@ -1,0 +1,71 @@
+# Chạy toàn bộ hệ thống bằng Docker: PostgreSQL + migration + backend + frontend (nginx).
+# Dùng kèm docker-compose.yml (khai báo service db):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+#
+# Biến lấy từ file .env ở gốc repo (mẫu: .env.example). JWT_SECRET bắt buộc.
+# Mở giao diện tại http://localhost:${APP_PORT:-8080}; API đi qua http://localhost:8080/api/...
+
+services:
+  db:
+    # Máy chủ thật: không mở cổng PostgreSQL ra ngoài. Xóa dòng `ports` trong docker-compose.yml
+    # hoặc chặn cổng 5433 bằng firewall nếu máy có IP công khai.
+    restart: unless-stopped
+
+  # Chạy migration một lần trên bản build (không cần ts-node), xong thì thoát. Backend chỉ khởi động khi bước này thành công.
+  migrate:
+    build: ./backend
+    image: kidcare-backend
+    command: ["npm", "run", "migration:run:prod"]
+    environment: &backend-db
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USERNAME: ${POSTGRES_USER:-user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      DB_DATABASE: ${POSTGRES_DB:-mydb}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    build: ./backend
+    image: kidcare-backend
+    environment:
+      <<: *backend-db
+      NODE_ENV: production
+      # Thiếu JWT_SECRET thì Compose dừng ngay và in thông báo bên dưới.
+      JWT_SECRET: ${JWT_SECRET:?dat-JWT_SECRET-trong-file-.env-o-goc-repo}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      # Chỉ nhận request qua nginx (không mở cổng ra ngoài) nên tin đúng 1 proxy.
+      TRUST_PROXY: 1
+      PUBLIC_API_URL: /api
+      ACTIVITY_UPLOAD_DIR: /app/uploads/activities
+      SCHOOL_TIME_ZONE: ${SCHOOL_TIME_ZONE:-Asia/Ho_Chi_Minh}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_FULL_NAME: ${ADMIN_FULL_NAME:-KidCare Admin}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: kidcare-frontend
+    environment:
+      BACKEND_HOST: backend
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  uploads:

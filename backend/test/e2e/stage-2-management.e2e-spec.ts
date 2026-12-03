@@ -85,9 +85,7 @@ describe('GĐ2 · Quản lý tài khoản, lớp, trẻ (e2e)', () => {
       expect(await count(`SELECT count(*)::int AS count FROM class_teachers WHERE class_id = $1`, [classroom.id])).toBe(1);
     });
 
-    // Lỗi đã biết (README vấn đề #16): request thua cuộc nhận 500 vì assignTeachers không bắt
-    // unique violation của PK_class_teachers (linkParent thì có bắt). Khi đã sửa → đổi it.failing thành it.
-    it.failing('E2E-CLASS-03b request phân công trùng gửi đồng thời nhận 409, không phải 500', async () => {
+    it('E2E-CLASS-03b request phân công trùng gửi đồng thời nhận 409, không phải 500', async () => {
       // Làm chậm INSERT để cả 2 request chắc chắn qua bước kiểm tra trùng trước khi request đầu commit.
       await e2e.ds.query(`
         CREATE FUNCTION slow_class_teacher_insert() RETURNS trigger AS $$
@@ -143,8 +141,7 @@ describe('GĐ2 · Quản lý tài khoản, lớp, trẻ (e2e)', () => {
       expect(await count(`SELECT count(*)::int AS count FROM children WHERE name = 'Bé rollback'`)).toBe(0);
     });
 
-    // Lỗi đã biết (README vấn đề #9): UpdateChildDto không bắt buộc độ dài tối thiểu cho tên.
-    it.failing('E2E-CHILD-04 sửa tên trẻ thành toàn dấu cách → 400, tên cũ giữ nguyên', async () => {
+    it('E2E-CHILD-04 sửa tên trẻ thành toàn dấu cách → 400, tên cũ giữ nguyên', async () => {
       const child = await newChild((await newClass()).id, 'Bé Tên Cũ');
       await api().patch(`/children/${child.id}`).set(bearer(manager)).send({ name: '   ' }).expect(400);
     });

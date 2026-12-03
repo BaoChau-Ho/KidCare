@@ -20,7 +20,7 @@ import { CreateActivityDto } from "./dto/create-activity.dto";
 import { ListActivitiesQueryDto } from "./dto/list-activities-query.dto";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-const IMAGE_ROOT = resolve(process.env.ACTIVITY_UPLOAD_DIR ?? join(process.cwd(), "uploads", "activities"));
+const IMAGE_ROOT = resolve(process.env.ACTIVITY_UPLOAD_DIR || join(process.cwd(), "uploads", "activities"));
 export type ActivityUploadFile = { buffer: Buffer; size: number; originalname: string };
 
 @Injectable()
@@ -209,8 +209,9 @@ export class ActivitiesService {
 
 	private imageResponse(image: ActivityImage) {
 		const path = `/uploads/activities/${image.activityId}/${image.id}`;
-		const base = process.env.PUBLIC_API_URL ?? "http://localhost:3000";
-		return { id: image.id, objectKey: image.objectKey, url: new URL(path, base).toString(), name: image.name };
+		// Nối chuỗi thay cho new URL(path, base): base có tiền tố (http://host/api hoặc /api sau nginx) phải được giữ lại.
+		const base = (process.env.PUBLIC_API_URL || "http://localhost:3000").replace(/\/+$/, "");
+		return { id: image.id, objectKey: image.objectKey, url: `${base}${path}`, name: image.name };
 	}
 	private imagePath(objectKey: string) {
 		const target = resolve(IMAGE_ROOT, objectKey);
